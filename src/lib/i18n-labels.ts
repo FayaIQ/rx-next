@@ -22,6 +22,7 @@ const TREATMENT_TYPE_KEYS: Record<string, string> = {
   extraction: "treatment.typeExtraction",
   cleaning: "treatment.typeCleaning",
   full_mouth_cleaning: "treatment.typeFullMouthCleaning",
+  oral_care: "treatment.typeOralCare",
   other: "treatment.typeOther",
 };
 

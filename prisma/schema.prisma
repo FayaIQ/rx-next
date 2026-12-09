@@ -155,6 +155,7 @@ model DentalChart {
   updatedAt DateTime?           @updatedAt @map("updated_at") @db.Timestamp(0)
   patient   Patient             @relation(fields: [patientId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "dental_charts_patient_id_foreign")
   teeth     DentalToothRecord[]
+  tissueFindings DentalTissueFinding[]
 
   @@index([doctorId], map: "dental_charts_doctor_id_index")
   @@map("dental_charts")
@@ -175,6 +176,17 @@ model DentalToothRecord {
   @@map("dental_tooth_records")
 }
 
+model DentalTissueFinding {
+  chartId       BigInt      @map("chart_id")
+  region        String      @db.VarChar(32)
+  diagnoses     String[]    @default([])
+  notes         String?
+  chart         DentalChart @relation(fields: [chartId], references: [id], onDelete: Cascade)
+
+  @@id([chartId, region])
+  @@map("dental_tissue_findings")
+}
+
 model TreatmentPlan {
   toothFdis     Int[]              @default([]) @map("tooth_fdis")
   pricingMode   String             @default("per_session") @map("pricing_mode") @db.VarChar(16)
@@ -191,6 +203,8 @@ model TreatmentPlan {
   totalSessions Int?               @map("total_sessions")
   status        String             @default("active") @db.VarChar(32)
   notes         String?
+  diagnoses     String[]           @default([])
+  diagnosisNotes String?            @map("diagnosis_notes")
   createdAt     DateTime?          @default(now()) @map("created_at") @db.Timestamp(0)
   updatedAt     DateTime?          @updatedAt @map("updated_at") @db.Timestamp(0)
   patient       Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "treatment_plans_patient_id_foreign")

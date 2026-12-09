@@ -1,4 +1,5 @@
 import { fromDbId } from "@/lib/bigint";
+import { serializeDentalTissueFinding } from "@/lib/dental/tissue-regions";
 
 export function serializeDentalChart(chart: {
   id: bigint;
@@ -6,6 +7,7 @@ export function serializeDentalChart(chart: {
   doctorId: bigint;
   notes: string | null;
   updatedAt: Date | null;
+  tissueFindings?: Parameters<typeof serializeDentalTissueFinding>[0][];
   teeth: Array<{
     toothFdi: number;
     status: string;
@@ -20,6 +22,7 @@ export function serializeDentalChart(chart: {
     doctorId: fromDbId(chart.doctorId),
     notes: chart.notes,
     updatedAt: chart.updatedAt?.toISOString() ?? null,
+    tissueFindings: chart.tissueFindings?.flatMap(serializeDentalTissueFinding) ?? [],
     teeth: chart.teeth.map((t) => ({
       toothFdi: t.toothFdi,
       status: t.status,

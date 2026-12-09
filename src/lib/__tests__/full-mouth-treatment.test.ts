@@ -31,6 +31,19 @@ test("whole-mouth plans link to their own section and never mark an individual t
   assert.deepEqual(buildTreatmentPlanMarkers(plans).map((marker) => marker.toothFdi), [36]);
 });
 
+test("mouth and jaw care can record grouped diagnoses without assigning a tooth", () => {
+  const input = {
+    treatmentType: "oral_care",
+    diagnoses: ["gingivitis", "jawCyst", "suspectedOralLesion"],
+    diagnosisNotes: "الفك السفلي",
+  };
+  const plan = treatmentPlanCreateSchema.parse(input);
+  assert.deepEqual(plan.diagnoses, input.diagnoses);
+  assert.equal(plan.diagnosisNotes, input.diagnosisNotes);
+  assert.equal(treatmentPlanCreateSchema.safeParse({ ...input, toothFdi: 36 }).success, false);
+  assert.equal(treatmentPlanCreateSchema.safeParse({ ...input, diagnoses: ["unknown"] }).success, false);
+});
+
 // This guard intentionally cannot target a production or shared database.
 const localDb = process.env.RUN_DB_TESTS === "1" &&
   /^postgresql:\/\/[^@]+@(?:localhost|127\.0\.0\.1):5432\/rx_mouth_20261026$/.test(process.env.DATABASE_URL ?? "");

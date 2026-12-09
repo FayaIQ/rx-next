@@ -49,6 +49,8 @@ export async function PUT(request: Request, { params }: Params) {
           : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
         ...(data.notes !== undefined ? { notes: data.notes?.trim() || null } : {}),
+        ...(data.diagnoses !== undefined ? { diagnoses: data.diagnoses } : {}),
+        ...(data.diagnosisNotes !== undefined ? { diagnosisNotes: data.diagnosisNotes || null } : {}),
       },
       include: { payments: { select: { amount: true } }, sessions: { orderBy: { sessionNumber: "asc" }, include: { payments: { select: { amount: true } } } } },
     });

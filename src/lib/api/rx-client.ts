@@ -1,3 +1,4 @@
+import type { DentalChartDto } from "@/lib/dental/serializer";
 import type { SessionBilling, AccountTotal } from "@/lib/finance/session-balance";
 import type { PaginationMeta } from "@/lib/pagination";
 import type {
@@ -370,40 +371,11 @@ export const rxApi = {
   },
   dental: {
     getChart: (patientId: number) =>
-      handleResponse<{
-        patient: { id: number; name: string };
-        chart: {
-          id: number;
-          patientId: number;
-          doctorId: number;
-          notes: string | null;
-          updatedAt: string | null;
-          teeth: Array<{
-            toothFdi: number;
-            status: string;
-            statuses: string[];
-            notes: string | null;
-            updatedAt: string | null;
-          }>;
-        };
-      }>(fetch(`/api/patients/${patientId}/dental-chart`)),
+      handleResponse<{ patient: { id: number; name: string }; chart: DentalChartDto }>(
+        fetch(`/api/patients/${patientId}/dental-chart`)
+      ),
     saveChart: (patientId: number, body: Record<string, unknown>) =>
-      handleResponse<{
-        chart: {
-          id: number;
-          patientId: number;
-          doctorId: number;
-          notes: string | null;
-          updatedAt: string | null;
-          teeth: Array<{
-            toothFdi: number;
-            status: string;
-            statuses: string[];
-            notes: string | null;
-            updatedAt: string | null;
-          }>;
-        };
-      }>(
+      handleResponse<{ chart: DentalChartDto }>(
         fetch(`/api/patients/${patientId}/dental-chart`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },

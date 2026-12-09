@@ -11,10 +11,15 @@ export const TREATMENT_TYPES = [
   { id: "extraction", label: "خلع", defaultSessions: 1 },
   { id: "cleaning", label: "تنظيف", defaultSessions: 1 },
   { id: "full_mouth_cleaning", label: "غسل اسنان", defaultSessions: 1 },
+  { id: "oral_care", label: "علاج الفم والفكين", defaultSessions: 1 },
   { id: "other", label: "أخرى", defaultSessions: 1 },
 ] as const;
 
 export type TreatmentTypeId = (typeof TREATMENT_TYPES)[number]["id"];
+
+export function treatmentTypeFitsScope(type: string, wholeMouth: boolean): boolean {
+  return (type === "full_mouth_cleaning" || type === "oral_care") === wholeMouth;
+}
 
 export const TREATMENT_TYPE_MAP = Object.fromEntries(
   TREATMENT_TYPES.map((t) => [t.id, t])

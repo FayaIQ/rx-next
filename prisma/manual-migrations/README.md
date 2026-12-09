@@ -24,5 +24,7 @@ After applying SQL, always run `npx prisma generate`.
 12. `add-plan-billing.sql` — whole-plan pricing and plan receipts. Existing plans retain independent session pricing and all existing charges/payments. Apply before deploying the updated app.
 13. `add-multi-tooth-plans.sql` — shared plans for selected teeth. Backfills each existing single-tooth plan's selection from its primary tooth; whole-mouth plans retain an empty selection.
 14. `add-patient-created-at-default.sql` — default registration timestamps for future patients. Historical NULL registration dates remain unknown and are not backfilled from modification dates.
+15. `add-treatment-plan-diagnoses.sql` — add diagnostic selections and notes to treatment plans before deploying the updated app.
+16. `add-dental-tissue-findings.sql` — add per-region findings to dental charts before deploying the unified teeth, gums and jaw viewer.
 
 Regenerate Prisma after these migrations. Operational repair of historical session calendar entries is documented in `docs/session-calendar-repair.md`; it is a separate backed-up transaction, not an automatic deployment migration.

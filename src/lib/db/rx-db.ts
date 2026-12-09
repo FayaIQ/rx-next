@@ -162,6 +162,7 @@ export interface LocalDentalChart {
     doctorId: number;
     notes: string | null;
     updatedAt: string | null;
+    tissueFindings?: import("@/lib/dental/tissue-regions").DentalTissueFinding[];
     teeth: Array<{
       toothFdi: number;
       status: string;

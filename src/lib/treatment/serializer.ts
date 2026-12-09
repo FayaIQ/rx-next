@@ -1,6 +1,7 @@
 import { sessionBalance, treatmentSessionBalance } from "@/lib/finance/session-balance";
 import { fromDbId } from "@/lib/bigint";
 import { treatmentPlanTeeth } from "@/lib/treatment/plan-teeth";
+import { isTreatmentDiagnosis } from "@/lib/treatment/diagnoses";
 
 export function serializeTreatmentSession(session: {
   plan?: Parameters<typeof treatmentSessionBalance>[0]["plan"];
@@ -42,6 +43,8 @@ export function serializeTreatmentSession(session: {
 }
 
 export function serializeTreatmentPlan(plan: {
+  diagnoses?: string[];
+  diagnosisNotes?: string | null;
   toothFdis?: number[];
   pricingMode?: string;
   fee?: Parameters<typeof sessionBalance>[0]["fee"];
@@ -73,6 +76,8 @@ export function serializeTreatmentPlan(plan: {
     totalSessions: plan.totalSessions,
     status: plan.status,
     notes: plan.notes,
+    diagnoses: plan.diagnoses?.filter(isTreatmentDiagnosis) ?? [],
+    diagnosisNotes: plan.diagnosisNotes ?? null,
     createdAt: plan.createdAt?.toISOString() ?? null,
     updatedAt: plan.updatedAt?.toISOString() ?? null,
     sessions: plan.sessions

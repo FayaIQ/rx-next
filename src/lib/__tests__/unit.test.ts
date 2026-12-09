@@ -684,6 +684,8 @@ import { FDI_ALL } from "../dental/constants";
 import { getToothKind, TOOTH_TRANSFORMS } from "../dental/tooth-layout";
 import { toggleToothStatus } from "../dental/findings";
 import { dentalChartUpdateSchema } from "../validations/dental";
+import { mergeDentalTissueFindings } from "../dental/tissue-regions";
+import { periodontalMeshToFdi } from "../dental/periodontal-mapping";
 import { currencyTotals } from "../finance/currency-totals";
 import { formatMoney } from "../finance/constants";
 import { financeTransactionSchema } from "../validations/finance";
@@ -723,6 +725,36 @@ describe("permanent FDI chart and multiple findings", () => {
     assert.deepEqual(toggleToothStatus(combined.statuses, "healthy"), { status: "healthy", statuses: ["healthy"] });
     assert.equal(dentalChartUpdateSchema.parse({ teeth: [{ toothFdi: 16, status: "root_canal" }] }).teeth[0].statuses[0], "root_canal");
     assert.equal(dentalChartUpdateSchema.safeParse({ teeth: [{ toothFdi: 19, status: "healthy" }] }).success, false);
+  });
+});
+
+describe("findings on the unified dental model", () => {
+  it("matches anatomical mesh names to the patient's FDI quadrants", () => {
+    assert.equal(periodontalMeshToFdi("upper-right-central-incisor"), 11);
+    assert.equal(periodontalMeshToFdi("upper-left-second-molar"), 27);
+    assert.equal(periodontalMeshToFdi("lower-left-lateral-incisor"), 32);
+    assert.equal(periodontalMeshToFdi("lower-right-first-molar"), 46);
+    assert.equal(periodontalMeshToFdi("lower-gum"), undefined);
+    assert.equal(periodontalMeshToFdi("upper-right-third-molar"), undefined);
+  });
+
+  it("patches findings by region and preserves the other regions", () => {
+    const initial = dentalChartUpdateSchema.parse({
+      tissueFindings: [
+        { region: "upper-gum", diagnoses: ["gingivitis", "gingivitis"], notes: " Site A " },
+        { region: "mandible", diagnoses: ["jawCyst"], notes: null },
+      ],
+    }).tissueFindings;
+    assert.deepEqual(initial[0], { region: "upper-gum", diagnoses: ["gingivitis"], notes: "Site A" });
+
+    const changes = dentalChartUpdateSchema.parse({
+      tissueFindings: [{ region: "upper-gum", diagnoses: [], notes: " " }],
+    }).tissueFindings;
+    assert.deepEqual(mergeDentalTissueFindings(initial, changes), [initial[1]]);
+    assert.equal(dentalChartUpdateSchema.safeParse({ tissueFindings: [...changes, ...changes] }).success, false);
+    assert.equal(dentalChartUpdateSchema.safeParse({
+      tissueFindings: [{ region: "unknown", diagnoses: [], notes: null }],
+    }).success, false);
   });
 });
 

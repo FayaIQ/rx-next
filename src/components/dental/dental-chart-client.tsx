@@ -3,7 +3,6 @@
 import { PatientAccountPanel } from "@/components/finances/patient-account";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -17,6 +16,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageContent } from "@/components/ui/page-shell";
 import { Badge } from "@/components/ui/badge";
 import { ToothSessionsPanel } from "@/components/dental/tooth-sessions-panel";
+import { DentalViewerShell } from "@/components/dental/dental-viewer-shell";
+import { TissueDiagnosisPanel } from "@/components/dental/tissue-chart";
+import { mergeDentalTissueFindings, type DentalTissueFinding, type DentalTissueRegion } from "@/lib/dental/tissue-regions";
 import { buildTreatmentPlanMarkers } from "@/lib/dental/treatment-plan-markers";
 import {
   fetchDentalChartOfflineFirst,
@@ -34,26 +36,6 @@ import { useLocale } from "@/i18n/locale-provider";
 import { tToothQuadrant, tToothStatus } from "@/lib/i18n-labels";
 import { useClinicFeatureEnabled } from "@/components/clinic/clinic-features-provider";
 
-function DentalViewerLoading() {
-  const { t } = useLocale();
-  return (
-    <div className="flex h-[min(62vh,560px)] items-center justify-center rounded-2xl border border-slate-700 bg-black text-sm text-slate-400">
-      {t("dental.loading3d")}
-    </div>
-  );
-}
-
-const DentalViewerShell = dynamic(
-  () =>
-    import("@/components/dental/dental-viewer-shell").then(
-      (m) => m.DentalViewerShell
-    ),
-  {
-    ssr: false,
-    loading: () => <DentalViewerLoading />,
-  }
-);
-
 type Props = {
   patientId: number;
 };
@@ -65,14 +47,17 @@ export function DentalChartClient({ patientId }: Props) {
   const queryClient = useQueryClient();
   const [selectedFdi, setSelectedFdi] = useState<number | null>(null);
   const [multiSelect, setMultiSelect] = useState(false);
+  const [selectedRegion, setSelectedRegion] = useState<DentalTissueRegion | null>(null);
+  const [tissueDrafts, setTissueDrafts] = useState<Partial<Record<DentalTissueRegion, DentalTissueFinding>>>({});
   const [selectedFdis, setSelectedFdis] = useState<number[]>([]);
   const [chartNotes, setChartNotes] = useState("");
   const [toothMap, setToothMap] = useState<
     Record<number, { status: ToothStatusId; statuses: ToothStatusId[]; notes: string }>
   >({});
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ["dental-chart", patientId],
+    networkMode: "always",
     queryFn: () => fetchDentalChartOfflineFirst(patientId),
   });
 
@@ -95,6 +80,7 @@ export function DentalChartClient({ patientId }: Props) {
     if (group) {
       const teeth = [...new Set(group.split(",").map(Number))].filter(fdi => (FDI_ALL as readonly number[]).includes(fdi)).sort((a, b) => a - b);
       if (teeth.length) {
+        setSelectedRegion(null);
         setMultiSelect(true);
         setSelectedFdis(teeth);
         return;
@@ -105,20 +91,36 @@ export function DentalChartClient({ patientId }: Props) {
     const tooth = searchParams.get("tooth");
     if (tooth) {
       const fdi = Number(tooth);
-      if (Number.isFinite(fdi)) setSelectedFdi(fdi);
+      if (Number.isFinite(fdi)) {
+        setSelectedRegion(null);
+        setSelectedFdi(fdi);
+      }
     }
   }, [searchParams]);
 
   const selectTooth = (fdi: number) => {
+    setSelectedRegion(null);
     if (multiSelect) setSelectedFdis(teeth => teeth.includes(fdi) ? teeth.filter(tooth => tooth !== fdi) : [...teeth, fdi].sort((a, b) => a - b));
     else setSelectedFdi(fdi);
   };
 
+  const selectRegion = (region: DentalTissueRegion) => {
+    setSelectedFdi(null);
+    setMultiSelect(false);
+    setSelectedRegion(region);
+  };
+
+  const savedChartNotes = data?.chart.notes;
+  const savedTeeth = data?.chart.teeth;
+
   useEffect(() => {
-    if (!data?.chart) return;
-    setChartNotes(data.chart.notes ?? "");
+    setChartNotes(savedChartNotes ?? "");
+  }, [savedChartNotes]);
+
+  useEffect(() => {
+    if (!savedTeeth) return;
     const map: Record<number, { status: ToothStatusId; statuses: ToothStatusId[]; notes: string }> = {};
-    for (const tooth of data.chart.teeth) {
+    for (const tooth of savedTeeth) {
       map[tooth.toothFdi] = {
         status: tooth.status as ToothStatusId,
         statuses: (tooth.statuses?.length ? tooth.statuses : [tooth.status]) as ToothStatusId[],
@@ -126,7 +128,7 @@ export function DentalChartClient({ patientId }: Props) {
       };
     }
     setToothMap(map);
-  }, [data?.chart]);
+  }, [savedTeeth]);
 
   const teethList = useMemo(
     () =>
@@ -148,17 +150,34 @@ export function DentalChartClient({ patientId }: Props) {
   );
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      saveDentalChartOffline(patientId, {
+    networkMode: "always",
+    mutationFn: (region: DentalTissueRegion | null) => {
+      if (region) {
+        const draft = tissueDrafts[region];
+        if (!draft) throw new Error(t("dental.tissues.noChanges"));
+        return saveDentalChartOffline(patientId, { tissueFindings: [draft] });
+      }
+      return saveDentalChartOffline(patientId, {
         notes: chartNotes || null,
         teeth: teethList,
-      }),
-    onSuccess: (res) => {
+        tissueFindings: Object.values(tissueDrafts),
+      });
+    },
+    onSuccess: (res, region) => {
+      const previousChart = data?.chart;
       queryClient.setQueryData(["dental-chart", patientId], {
         patient: data?.patient,
-        chart: res.chart,
+        chart: region && previousChart
+          ? { ...res.chart, notes: previousChart.notes, teeth: previousChart.teeth }
+          : res.chart,
       });
-      toast.success(t("dental.saved"));
+      setTissueDrafts((drafts) => {
+        if (!region) return {};
+        const next = { ...drafts };
+        delete next[region];
+        return next;
+      });
+      toast.success(t(region ? "dental.diagnosesSaved" : "dental.saved"));
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -187,7 +206,21 @@ export function DentalChartClient({ patientId }: Props) {
     );
   }
 
-  const patientName = data?.patient.name ?? t("dental.patientFallback");
+  if (!data) {
+    return (
+      <PageContent>
+        <Card>
+          <CardContent className="space-y-3 p-4">
+            <p role="alert" className="text-sm text-rx-text">{t("dental.chartLoadError")}</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>{t("patientFile.retry")}</Button>
+          </CardContent>
+        </Card>
+      </PageContent>
+    );
+  }
+
+  const patientName = data.patient.name;
+  const tissueFindings = mergeDentalTissueFindings(data.chart.tissueFindings ?? [], Object.values(tissueDrafts));
 
   return (
     <>
@@ -212,7 +245,7 @@ export function DentalChartClient({ patientId }: Props) {
           <Button
             size="sm"
             className="mr-auto"
-            onClick={() => saveMutation.mutate()}
+            onClick={() => saveMutation.mutate(null)}
             disabled={saveMutation.isPending}
           >
             <Save size={14} />
@@ -220,14 +253,15 @@ export function DentalChartClient({ patientId }: Props) {
           </Button>
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(280px,1fr)]">
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(280px,1fr)]">
           <Card className="overflow-hidden">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base">
                 <Smile size={18} className="text-rx-primary" />
-                {t("dental.archTitle")}
+                {t("dental.tissues.title")}
               </CardTitle>
               {treatmentEnabled && <Button type="button" size="sm" variant={multiSelect ? "default" : "outline"} aria-pressed={multiSelect} onClick={() => {
+                setSelectedRegion(null);
                 if (!multiSelect) setSelectedFdis(selectedFdi == null ? [] : [selectedFdi]);
                 setMultiSelect(value => !value);
               }}>{t(multiSelect ? "dental.singleSelect" : "dental.multiSelect")}</Button>}
@@ -239,7 +273,10 @@ export function DentalChartClient({ patientId }: Props) {
                 selectedFdi={multiSelect ? null : selectedFdi}
                 selectedFdis={multiSelect ? selectedFdis : undefined}
                 onSelect={selectTooth}
-                showAnnotations={recordedCount > 0}
+                selectedRegion={selectedRegion}
+                markedRegions={tissueFindings.map((finding) => finding.region)}
+                onRegionSelect={selectRegion}
+                startIn3d={searchParams.get("view") === "3d"}
                 treatmentPlanMarkers={treatmentPlanMarkers}
               />
             </CardContent>
@@ -257,17 +294,22 @@ export function DentalChartClient({ patientId }: Props) {
                 </> : <p className="text-sm text-rx-muted">{t("dental.selectTeethHint")}</p>}
               </CardContent>
             </Card>}
-            {treatmentEnabled && !multiSelect ? (
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-base">{t("treatment.typeFullMouthCleaning")}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ToothSessionsPanel key={`mouth-${patientId}`} patientId={patientId} toothFdi={null} />
-                </CardContent>
-              </Card>
-            ) : null}
-            {!multiSelect && <Card>
+            {selectedRegion && <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">{t(`dental.tissues.region.${selectedRegion}`)}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <TissueDiagnosisPanel
+                  region={selectedRegion}
+                  finding={tissueFindings.find((finding) => finding.region === selectedRegion)}
+                  saving={saveMutation.isPending}
+                  dirty={!!tissueDrafts[selectedRegion]}
+                  onChange={(finding) => setTissueDrafts((drafts) => ({ ...drafts, [finding.region]: finding }))}
+                  onSave={() => saveMutation.mutate(selectedRegion)}
+                />
+              </CardContent>
+            </Card>}
+            {!selectedRegion && !multiSelect && <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">
                   {selectedFdi
@@ -340,6 +382,16 @@ export function DentalChartClient({ patientId }: Props) {
                 )}
               </CardContent>
             </Card>}
+            {treatmentEnabled && !multiSelect && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">{t("dental.mouthPlans")}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ToothSessionsPanel key={`mouth-${patientId}`} patientId={patientId} toothFdi={null} />
+                </CardContent>
+              </Card>
+            )}
 
             <Card>
               <CardHeader className="pb-2">

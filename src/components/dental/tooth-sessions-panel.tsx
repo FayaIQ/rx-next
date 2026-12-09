@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Check, ChevronDown, Plus, Trash2 } from "lucide-react";
+import { v4 as uuidv4 } from "uuid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +23,7 @@ import {
   TREATMENT_TYPES,
   defaultSessionsForType,
   todayDateKey,
+  treatmentTypeFitsScope,
   type TreatmentTypeId,
 } from "@/lib/treatment/constants";
 import { cn } from "@/lib/utils";
@@ -31,6 +33,11 @@ import { tTreatmentTemplate, tTreatmentType, tTreatmentTarget } from "@/lib/i18n
 import { sessionTimeInput } from "@/lib/treatment/session-datetime";
 import { treatmentPlanCreateSchema } from "@/lib/validations/treatment";
 import { planIncludesTooth } from "@/lib/treatment/plan-teeth";
+import {
+  TreatmentPlanDiagnosisFields,
+  TreatmentPlanDiagnosisSummary,
+  type DiagnosisDraft,
+} from "@/components/dental/treatment-plan-diagnoses";
 
 type Props = {
   patientId: number;
@@ -44,6 +51,7 @@ export function ToothSessionsPanel({ patientId, toothFdi, toothFdis }: Props) {
   const invalidateBilling = useInvalidateBilling();
   const queryClient = useQueryClient();
   const [showNewPlan, setShowNewPlan] = useState(false);
+  const [diagnosisDraft, setDiagnosisDraft] = useState<DiagnosisDraft>({ diagnoses: [], diagnosisNotes: "" });
   const [treatmentType, setTreatmentType] =
     useState<TreatmentTypeId>(wholeMouth ? "full_mouth_cleaning" : "root_canal");
   const [totalSessions, setTotalSessions] = useState(wholeMouth ? 1 : 3);
@@ -108,6 +116,7 @@ export function ToothSessionsPanel({ patientId, toothFdi, toothFdis }: Props) {
         toothFdi,
         ...(toothFdis ? { toothFdis } : {}),
         treatmentType,
+        ...diagnosisDraft,
         totalSessions: count,
         sessions: sessions.map((session, index) => ({
           ...(pricingMode === "per_session" && (sessionFees[index]?.trim() || sessionPayments[index]?.trim()) ? { billing: payment(sessionFees[index] ?? "", sessionPayments[index], sessionPaymentIds[index]) } : {}),
@@ -179,12 +188,13 @@ export function ToothSessionsPanel({ patientId, toothFdi, toothFdis }: Props) {
             variant="ghost"
             className="h-8 text-xs text-teal-700 hover:text-teal-800"
             onClick={() => {
-              setPlanRequestId(crypto.randomUUID());
-              setInitialPaymentId(crypto.randomUUID());
+              setPlanRequestId(uuidv4());
+              setInitialPaymentId(uuidv4());
               setInitialFee(""); setInitialPaid("");
               setPricingMode("plan");
               setSessionFees([]); setSessionPayments([]);
-              setSessionPaymentIds(Array.from({ length: 20 }, () => crypto.randomUUID()));
+              setSessionPaymentIds(Array.from({ length: 20 }, () => uuidv4()));
+              setDiagnosisDraft({ diagnoses: [], diagnosisNotes: "" });
               setTotalSessions(defaultSessionsForType(treatmentType));
               setSessionTime(sessionTimeInput());
               setShowNewPlan(true);
@@ -224,9 +234,10 @@ export function ToothSessionsPanel({ patientId, toothFdi, toothFdis }: Props) {
           </div> : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label className="text-xs">{t("dental.treatmentType")}</Label>
+              <Label htmlFor={`plan-type-${toothFdi}`} className="text-xs">{t("dental.treatmentType")}</Label>
               <div className="relative">
                 <select
+                  id={`plan-type-${toothFdi}`}
                   className="h-9 w-full appearance-none rounded-md border border-rx-border bg-white px-3 text-sm"
                   value={treatmentType}
                   onChange={(e) => {
@@ -236,7 +247,7 @@ export function ToothSessionsPanel({ patientId, toothFdi, toothFdis }: Props) {
                     setTotalSessions(defaultSessionsForType(next));
                   }}
                 >
-                  {TREATMENT_TYPES.filter((type) => (type.id === "full_mouth_cleaning") === wholeMouth).map((type) => (
+                  {TREATMENT_TYPES.filter((type) => treatmentTypeFitsScope(type.id, wholeMouth)).map((type) => (
                     <option key={type.id} value={type.id}>
                       {tTreatmentType(t, type.id)}
                     </option>
@@ -279,6 +290,7 @@ export function ToothSessionsPanel({ patientId, toothFdi, toothFdis }: Props) {
             </div>
             <p className="text-xs text-rx-muted">{t("dental.sessionTimeHint")}</p>
           </div>
+          <TreatmentPlanDiagnosisFields value={diagnosisDraft} onChange={setDiagnosisDraft} disabled={isBusy} />
           <fieldset disabled={isBusy} className="space-y-2 rounded-lg border border-rx-border bg-white p-3">
             <legend className="px-1 text-xs font-semibold">{t("billing.planPricing")}</legend>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -348,6 +360,7 @@ export function ToothSessionsPanel({ patientId, toothFdi, toothFdis }: Props) {
               }
               onAddSession={() => addSessionMutation.mutate(plan.id)}
               onDeletePlan={() => deletePlanMutation.mutate(plan.id)}
+              onDiagnosisSaved={invalidate}
             />
           ))}
         </div>
@@ -380,6 +393,7 @@ function PlanBlock({
   onUpdateSession,
   onAddSession,
   onDeletePlan,
+  onDiagnosisSaved,
 }: {
   plan: TreatmentPlanDto;
   isBusy: boolean;
@@ -394,8 +408,19 @@ function PlanBlock({
   ) => void;
   onAddSession: () => void;
   onDeletePlan: () => void;
+  onDiagnosisSaved: () => void;
 }) {
   const { locale } = useLocale();
+  const [editingDiagnosis, setEditingDiagnosis] = useState<DiagnosisDraft | null>(null);
+  const saveDiagnosis = useMutation({
+    mutationFn: (draft: DiagnosisDraft) => rxApi.treatment.updatePlan(plan.id, draft),
+    onSuccess: () => {
+      onDiagnosisSaved();
+      setEditingDiagnosis(null);
+      toast.success(t("dental.diagnosesSaved"));
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
   const sessions = plan.sessions ?? [];
   const completed = sessions.filter((s) => s.status === "completed").length;
   const total = plan.totalSessions ?? sessions.length;
@@ -431,6 +456,31 @@ function PlanBlock({
         </Button>
       </div>
 
+      <div className="mb-3 space-y-2">
+        {editingDiagnosis ? (
+          <>
+            <TreatmentPlanDiagnosisFields value={editingDiagnosis} onChange={setEditingDiagnosis} disabled={saveDiagnosis.isPending} />
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" disabled={saveDiagnosis.isPending} onClick={() => saveDiagnosis.mutate(editingDiagnosis)}>
+                {saveDiagnosis.isPending ? t("common.saving") : t("common.save")}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" disabled={saveDiagnosis.isPending} onClick={() => setEditingDiagnosis(null)}>
+                {t("common.cancel")}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <TreatmentPlanDiagnosisSummary diagnoses={plan.diagnoses} diagnosisNotes={plan.diagnosisNotes} />
+            {plan.id > 0 && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setEditingDiagnosis({
+                diagnoses: plan.diagnoses ?? [],
+                diagnosisNotes: plan.diagnosisNotes ?? "",
+              })}>{t("dental.editDiagnoses")}</Button>
+            )}
+          </>
+        )}
+      </div>
       {plan.pricingMode === "plan" && <div className="mb-3"><SessionBillingButton planId={plan.id} billing={plan.billing} /></div>}
       <ol className="space-y-0">
         {sessions.map((session, index) => {

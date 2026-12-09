@@ -17,6 +17,7 @@ import { updateAppointmentVisitStatus } from "@/lib/visit-queue/service";
 import { visitStatusSchema } from "@/lib/validations/visit-queue";
 import { dentalChartUpdateSchema } from "@/lib/validations/dental";
 import { treatmentSessionUpdateSchema, treatmentPlanCreateSchema } from "@/lib/validations/treatment";
+import { saveDentalChart } from "@/lib/dental/chart-service";
 import { serializeDentalChart } from "@/lib/dental/serializer";
 import { createTreatmentPlanForPatient } from "@/lib/treatment/create-plan-service";
 import {
@@ -347,52 +348,7 @@ async function processSyncItem(
 
     const data = dentalChartUpdateSchema.parse(item.payload);
 
-    const chart = await prisma.$transaction(async (tx) => {
-      const upserted = await tx.dentalChart.upsert({
-        where: { patientId: patientDbId },
-        create: {
-          patientId: patientDbId,
-          doctorId: doctorDbId,
-          notes: data.notes ?? null,
-        },
-        update: { notes: data.notes ?? null },
-      });
-
-      for (const tooth of data.teeth) {
-        if (tooth.status === "healthy" && !tooth.statuses?.some((status) => status !== "healthy") && !(tooth.notes?.trim())) {
-          await tx.dentalToothRecord.deleteMany({
-            where: { chartId: upserted.id, toothFdi: tooth.toothFdi },
-          });
-          continue;
-        }
-
-        await tx.dentalToothRecord.upsert({
-          where: {
-            chartId_toothFdi: {
-              chartId: upserted.id,
-              toothFdi: tooth.toothFdi,
-            },
-          },
-          create: {
-            chartId: upserted.id,
-            toothFdi: tooth.toothFdi,
-            status: tooth.status,
-            statuses: tooth.statuses ?? [tooth.status],
-            notes: tooth.notes?.trim() || null,
-          },
-          update: {
-            status: tooth.status,
-            statuses: tooth.statuses ?? [tooth.status],
-            notes: tooth.notes?.trim() || null,
-          },
-        });
-      }
-
-      return tx.dentalChart.findUnique({
-        where: { id: upserted.id },
-        include: { teeth: true },
-      });
-    });
+    const chart = await saveDentalChart(patientDbId, doctorDbId, data);
 
     if (!chart) throw new Error("فشل حفظ الطبلة");
 

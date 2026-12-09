@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 const ImportedMedicalHistory = dynamic(() => import("@/components/patient-file/imported-medical-history").then(m => m.ImportedMedicalHistory));
 import { PatientAccountPanel } from "@/components/finances/patient-account";
+import { TreatmentPlanDiagnosisSummary } from "@/components/dental/treatment-plan-diagnoses";
 import { SessionBillingButton } from "@/components/finances/session-billing";
 import type { TreatmentPlanDto } from "@/lib/treatment/serializer";
 
@@ -427,6 +428,9 @@ export function PatientFileClient({ patientId }: { patientId: number }) {
                   <p className="font-semibold">
                     {tTreatmentType(t, plan.treatmentType)} — {tTreatmentTarget(t, plan.toothFdi, plan.toothFdis)} · {plan.status}
                   </p>
+                  <div className="mt-2">
+                    <TreatmentPlanDiagnosisSummary diagnoses={plan.diagnoses} diagnosisNotes={plan.diagnosisNotes} />
+                  </div>
                   <ul className="mt-2 space-y-1 text-xs text-slate-600">
                     {(plan.sessions ?? []).map((s) => (
                       <li key={s.sessionNumber}>

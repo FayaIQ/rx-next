@@ -139,7 +139,7 @@ export async function fetchDoctorHydration(doctorId: number) {
       listMedicinePresets(doctorId),
       prisma.dentalChart.findMany({
         where: { doctorId: doctorDbId },
-        include: { teeth: true, patient: { select: { id: true, name: true } } },
+        include: { teeth: true, tissueFindings: true, patient: { select: { id: true, name: true } } },
       }),
       prisma.treatmentPlan.findMany({
         where: { doctorId: doctorDbId },
@@ -255,7 +255,7 @@ export async function fetchDoctorChanges(doctorId: number, since: Date) {
     }),
     prisma.dentalChart.findMany({
       where: { doctorId: doctorDbId, updatedAt: { gt: since } },
-      include: { teeth: true, patient: { select: { id: true, name: true } } },
+      include: { teeth: true, tissueFindings: true, patient: { select: { id: true, name: true } } },
     }),
     prisma.treatmentPlan.findMany({
       where: { doctorId: doctorDbId, updatedAt: { gt: since } },

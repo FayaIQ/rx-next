@@ -63,6 +63,8 @@ export async function createTreatmentPlanForPatient(
         title,
         totalSessions,
         notes: data.notes?.trim() || null,
+        diagnoses: data.diagnoses ?? [],
+        diagnosisNotes: data.diagnosisNotes || null,
         status: "active",
       },
     });

@@ -6,9 +6,11 @@ import {
   type TreatmentSessionDto,
 } from "@/lib/api/rx-client";
 import type { DentalChartDto } from "@/lib/dental/serializer";
+import { mergeDentalTissueFindings, type DentalTissueFinding } from "@/lib/dental/tissue-regions";
 import { getRxDb } from "@/lib/db/rx-db";
 import { enqueueSyncItem } from "@/lib/sync/offline-store";
 import { planIncludesTooth, treatmentPlanTeeth } from "@/lib/treatment/plan-teeth";
+import { isTreatmentDiagnosis } from "@/lib/treatment/diagnoses";
 import { processSyncQueue } from "@/lib/sync/sync-engine";
 
 type ChartResponse = {
@@ -47,7 +49,8 @@ export async function cacheTreatmentPlansLocally(
 export async function fetchDentalChartOfflineFirst(
   patientId: number
 ): Promise<ChartResponse> {
-  if (navigator.onLine) {
+  const cached = await getRxDb().dental_charts.get(patientId).catch(() => undefined);
+  if (navigator.onLine && cached?.synced !== false) {
     try {
       const res = await rxApi.dental.getChart(patientId);
       await cacheDentalChartLocally(
@@ -61,12 +64,12 @@ export async function fetchDentalChartOfflineFirst(
     }
   }
 
-  const cached = await getRxDb().dental_charts.get(patientId);
   if (cached) {
     return {
       patient: { id: patientId, name: cached.patientName },
       chart: {
         ...cached.chart,
+        tissueFindings: cached.chart.tissueFindings ?? [],
         teeth: cached.chart.teeth.map((t) => ({
           ...t,
           statuses: t.statuses?.length ? t.statuses : [t.status],
@@ -86,13 +89,15 @@ export async function fetchDentalChartOfflineFirst(
 export async function saveDentalChartOffline(
   patientId: number,
   body: {
-    notes: string | null;
-    teeth: Array<{ toothFdi: number; status: string; statuses?: string[]; notes?: string | null }>;
+    notes?: string | null;
+    teeth?: Array<{ toothFdi: number; status: string; statuses?: string[]; notes?: string | null }>;
+    tissueFindings?: DentalTissueFinding[];
   }
 ) {
-  if (navigator.onLine) {
+  const db = getRxDb();
+  const existing = await db.dental_charts.get(patientId);
+  if (navigator.onLine && existing?.synced !== false) {
     const res = await rxApi.dental.saveChart(patientId, body);
-    const existing = await getRxDb().dental_charts.get(patientId);
     await cacheDentalChartLocally(
       patientId,
       existing?.patientName ?? "المريض",
@@ -102,14 +107,14 @@ export async function saveDentalChartOffline(
   }
 
   const now = new Date().toISOString();
-  const existing = await getRxDb().dental_charts.get(patientId);
   const chart: DentalChartDto = {
     id: existing?.chart.id ?? 0,
     patientId,
     doctorId: existing?.chart.doctorId ?? 0,
-    notes: body.notes,
+    notes: body.notes === undefined ? existing?.chart.notes ?? null : body.notes,
     updatedAt: now,
-    teeth: body.teeth.map((t) => ({
+    tissueFindings: mergeDentalTissueFindings(existing?.chart.tissueFindings ?? [], body.tissueFindings ?? []),
+    teeth: (body.teeth ?? existing?.chart.teeth ?? []).map((t) => ({
       toothFdi: t.toothFdi,
       status: t.status,
       statuses: t.statuses ?? [t.status],
@@ -118,21 +123,21 @@ export async function saveDentalChartOffline(
     })),
   };
 
-  await getRxDb().dental_charts.put({
-    patientServerId: patientId,
-    patientName: existing?.patientName ?? "المريض",
-    chart,
-    synced: false,
-    updatedAt: now,
-  });
-
-  const localId = `dental-${patientId}`;
-  await enqueueSyncItem({
-    entity: "dental_chart",
-    action: "update",
-    payload: { patientId, ...body },
-    localId,
-    serverId: patientId,
+  await db.transaction("rw", [db.dental_charts, db.sync_queue], async () => {
+    await db.dental_charts.put({
+      patientServerId: patientId,
+      patientName: existing?.patientName ?? "المريض",
+      chart,
+      synced: false,
+      updatedAt: now,
+    });
+    await enqueueSyncItem({
+      entity: "dental_chart",
+      action: "update",
+      payload: { patientId, ...body },
+      localId: `dental-${patientId}`,
+      serverId: patientId,
+    });
   });
   void processSyncQueue();
 
@@ -228,6 +233,8 @@ export async function createTreatmentPlanOffline(
       body.totalSessions != null ? Number(body.totalSessions) : null,
     status: "active",
     notes: typeof body.notes === "string" ? body.notes : null,
+    diagnoses: Array.isArray(body.diagnoses) ? body.diagnoses.filter(isTreatmentDiagnosis) : [],
+    diagnosisNotes: typeof body.diagnosisNotes === "string" ? body.diagnosisNotes.trim() || null : null,
     createdAt: now,
     updatedAt: now,
     sessions: [],
