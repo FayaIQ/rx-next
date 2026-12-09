@@ -6,6 +6,7 @@ type ManualVisitData = {
   visitDate: Date;
   summary: string | null;
   notes: string | null;
+  examinations?: string | null;
   clientRequestId?: string;
 };
 
@@ -37,7 +38,8 @@ export async function createManualVisit(
   });
   if (
     visit.visitDate.toISOString().slice(0, 10) !== data.visitDate.toISOString().slice(0, 10) ||
-    visit.summary !== data.summary || visit.notes !== data.notes
+    visit.summary !== data.summary || visit.notes !== data.notes ||
+    (visit.examinations ?? null) !== (data.examinations ?? null)
   ) {
     throw new VisitRequestConflictError();
   }

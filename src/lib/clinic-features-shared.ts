@@ -14,9 +14,14 @@ export const CLINIC_FEATURE_KEYS = [
   "search",
   "alerts",
   "tasks",
+  "visit_examinations",
 ] as const;
 
 export type ClinicFeatureKey = (typeof CLINIC_FEATURE_KEYS)[number];
+
+export function defaultClinicFeatureEnabled(key: ClinicFeatureKey) {
+  return key !== "visit_examinations";
+}
 
 export function isClinicFeatureEffectivelyEnabled(
   enabledMap: Record<ClinicFeatureKey, boolean>,
@@ -53,6 +58,7 @@ const NAV_FEATURE_BY_HREF: Readonly<Record<string, ClinicFeatureKey>> = {
   "/tasks": "tasks",
   "/dental": "dental",
   "/finances": "finances",
+  "/secretary/finances": "finances",
   "/reports": "reports",
   "/prescriptions": "prescriptions",
   "/recipe-settings": "recipe_settings",
@@ -62,6 +68,7 @@ const NAV_FEATURE_BY_HREF: Readonly<Record<string, ClinicFeatureKey>> = {
 export function resolveClinicFeatureForPath(
   pathname: string
 ): ClinicFeatureKey | null {
+  if (pathname === "/secretary/finances") return "finances";
   if (/^\/print\/prescriptions\//.test(pathname)) return "prescriptions";
   if (/^\/(?:print\/)?patients\/\d+\/dental/.test(pathname)) return "dental";
   if (/^\/(?:print\/)?patients\/\d+\/summary/.test(pathname)) return "patients";

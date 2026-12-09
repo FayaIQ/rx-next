@@ -9,13 +9,15 @@ import { serializePatientVisit } from "@/lib/visit/serializer";
 import { serializeToothImage } from "@/lib/dental/tooth-image-serializer";
 import { toothStatusLabel } from "@/lib/dental/constants";
 import { isClinicFeatureEnabled } from "@/lib/clinic-features";
+import { latestRelatedHistoryBatch } from "@/lib/legacy-import/read";
 
 export async function loadPatientFile(doctorId: number, patientId: number) {
   const doctorDbId = toDbId(doctorId);
   const patientDbId = toDbId(patientId);
-  const [dentalEnabled, treatmentEnabled] = await Promise.all([
+  const [dentalEnabled, treatmentEnabled, financesEnabled] = await Promise.all([
     isClinicFeatureEnabled(doctorId, "dental"),
     isClinicFeatureEnabled(doctorId, "treatment"),
+    isClinicFeatureEnabled(doctorId, "finances"),
   ]);
 
   const patient = await prisma.patient.findFirst({
@@ -28,6 +30,10 @@ export async function loadPatientFile(doctorId: number, patientId: number) {
     where: { doctorId: doctorDbId, targetTable: "patients", targetId: patientDbId, sourceEntity: "Patients", batch: { nativeCompletedAt: { not: null } } },
     select: { batchId: true, sourceId: true },
   });
+  const sourceHistory = medicalSource && {
+    batchId: String(await latestRelatedHistoryBatch(doctorId, medicalSource.batchId)),
+    patientId: medicalSource.sourceId,
+  };
 
   const [
     prescriptions,
@@ -73,11 +79,11 @@ export async function loadPatientFile(doctorId: number, patientId: number) {
           orderBy: { createdAt: "desc" },
         })
       : Promise.resolve([]),
-    prisma.financeTransaction.findMany({
+    financesEnabled ? prisma.financeTransaction.findMany({
       where: { patientId: patientDbId, doctorId: doctorDbId },
       orderBy: { transactionDate: "desc" },
       take: 20,
-    }),
+    }) : Promise.resolve([]),
   ]);
 
   const patientDto = await serializePatient(patient);
@@ -116,7 +122,7 @@ export async function loadPatientFile(doctorId: number, patientId: number) {
   ].sort((a, b) => b.date.localeCompare(a.date));
 
   return {
-    medicalSource: medicalSource ? { batchId: String(medicalSource.batchId), patientId: medicalSource.sourceId } : null,
+    medicalSource: sourceHistory,
     patient: patientDto,
     prescriptions: prescriptions.map(serializePrescription),
     appointments: appointments.map((a) => ({

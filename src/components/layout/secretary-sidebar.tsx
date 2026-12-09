@@ -3,9 +3,11 @@
 import { Users, Calendar, Wallet, Stethoscope, ListChecks } from "lucide-react";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { useLocale } from "@/i18n/locale-provider";
+import { useClinicFeatureEnabled } from "@/components/clinic/clinic-features-provider";
 
 export function SecretarySidebar() {
   const { t } = useLocale();
+  const financesEnabled = useClinicFeatureEnabled("finances");
 
   const navItems = [
     {
@@ -24,7 +26,7 @@ export function SecretarySidebar() {
       label: t("nav.tasks"),
       icon: ListChecks,
     },
-    { href: "/secretary/finances", label: t("nav.finances"), icon: Wallet },
+    ...(financesEnabled ? [{ href: "/secretary/finances", label: t("nav.finances"), icon: Wallet }] : []),
   ];
 
   return (

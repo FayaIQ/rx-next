@@ -3,6 +3,7 @@
 import { createContext, useContext, useMemo } from "react";
 import {
   CLINIC_FEATURE_KEYS,
+  defaultClinicFeatureEnabled,
   isClinicFeatureEffectivelyEnabled,
   type ClinicFeatureKey,
 } from "@/lib/clinic-features-shared";
@@ -21,7 +22,7 @@ const ClinicFeaturesContext = createContext<{
 }>({
   features: [],
   enabledMap: Object.fromEntries(
-    CLINIC_FEATURE_KEYS.map((key) => [key, true])
+    CLINIC_FEATURE_KEYS.map((key) => [key, defaultClinicFeatureEnabled(key)])
   ) as Record<ClinicFeatureKey, boolean>,
 });
 
@@ -36,7 +37,7 @@ export function ClinicFeaturesProvider({
     const rawEnabledMap = Object.fromEntries(
       CLINIC_FEATURE_KEYS.map((key) => {
         const row = features.find((f) => f.key === key);
-        return [key, row?.enabled ?? true];
+        return [key, row?.enabled ?? defaultClinicFeatureEnabled(key)];
       })
     ) as Record<ClinicFeatureKey, boolean>;
     const enabledMap = Object.fromEntries(

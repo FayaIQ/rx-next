@@ -20,9 +20,9 @@ async function approveAsIs(db, { doctorId, protectedDoctorId, sourceSha256, note
   let transaction = true;
   try {
     await db.query("SET LOCAL TIME ZONE 'UTC'");
-    const account = (await db.query("SELECT a.account_mode,u.active_session_id,u.phone_number,u.type FROM clinic_acquisitions a JOIN users u ON u.id=a.doctor_id WHERE a.doctor_id=$1", [doctorId])).rows[0];
+    const account = (await db.query("SELECT a.account_mode,u.active_session_id,u.phone_number,u.type FROM users u LEFT JOIN clinic_acquisitions a ON u.id=a.doctor_id WHERE u.id=$1", [doctorId])).rows[0];
     require("./target-guard.cjs").assertTarget(account, {doctorId,protectedDoctorId,originalAccount,expectedPhone});
-    const batch = (await db.query("SELECT id::text,stats,metadata FROM legacy_import_batches WHERE doctor_id=$1 AND source_sha256=$2 AND status='complete' FOR UPDATE", [doctorId, sourceSha256])).rows[0];
+    const batch = (await db.query("SELECT id::text,stats,metadata FROM legacy_import_batches WHERE doctor_id=$1 AND source_sha256=$2 AND status IN ('staged','complete') FOR UPDATE", [doctorId, sourceSha256])).rows[0];
     assert(batch, "Expected completed dataset was not found");
     const before = await existingClinical(db, doctorId);
     const beforeStats = await persistedStats(db, batch.id, doctorId);

@@ -38,6 +38,7 @@ function StatCard({
 export function ReportsPageClient() {
   const { t, locale } = useLocale();
   const treatmentEnabled = useClinicFeatureEnabled("treatment");
+  const financesEnabled = useClinicFeatureEnabled("finances");
   const month = todayDateKey().slice(0, 7);
   const numberLocale = locale === "en" ? "en-GB" : "ar-IQ";
 
@@ -89,6 +90,7 @@ export function ReportsPageClient() {
                 value={data.summary.cancelledAppointments}
                 icon={BarChart3}
               />
+              {financesEnabled && <>
               <StatCard
                 label={t("reports.totalIncome")}
                 value={data.summary.financialTotals.map((row: { currency: string; income: number }) => formatMoney(row.income, row.currency, locale)).join(" · ") || "0"}
@@ -100,6 +102,7 @@ export function ReportsPageClient() {
                 value={data.summary.financialTotals.map((row: { currency: string; balance: number }) => formatMoney(row.balance, row.currency, locale)).join(" · ") || "0"}
                 icon={TrendingUp}
               />
+              </>}
             </div>
 
             {treatmentEnabled ? <Card className="min-h-48">

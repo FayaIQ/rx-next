@@ -46,6 +46,7 @@ export function PatientsPageClient({
 }) {
   const { t, locale } = useLocale();
   const dentalEnabled = useClinicFeatureEnabled("dental");
+  const financesEnabled = useClinicFeatureEnabled("finances");
   const online = useSyncStore((state) => state.online);
   const pageTitle = title ?? t("patients.title");
   const queryClient = useQueryClient();
@@ -184,7 +185,7 @@ export function PatientsPageClient({
                           <p className="break-words font-semibold text-rx-text">
                             {patient.name}
                           </p>
-                          <DebtBadge totals={patient.sessionAccount} />
+                          {financesEnabled && <DebtBadge totals={patient.sessionAccount} />}
                           <p className="mt-1 font-mono text-xs text-rx-muted" dir="ltr">
                             {patient.phone ?? "—"}
                           </p>
@@ -299,7 +300,7 @@ export function PatientsPageClient({
                       <tr key={patient.id}>
                         <td className="px-5 py-4">
                           <p className="font-semibold text-rx-text">{patient.name}</p>
-                          <DebtBadge totals={patient.sessionAccount} />
+                          {financesEnabled && <DebtBadge totals={patient.sessionAccount} />}
                         </td>
                         <td className="px-5 py-4 text-rx-text-secondary">
                           {genderLabel(patient.gender, locale)}

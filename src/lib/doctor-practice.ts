@@ -25,13 +25,14 @@ export async function applyPracticeTypeFeatures(
 ) {
   const meta = getPracticeTypeMeta(practiceType);
   const disabled = new Set<ClinicFeatureKey>(meta.disabledFeatures);
+  const practiceKeys = CLINIC_FEATURE_KEYS.filter(key => key !== "visit_examinations");
 
   await ensureClinicFeaturesReady();
   const id = toDbId(doctorId);
   await prisma.$transaction(async tx => {
-    await tx.clinicFeatureToggle.createMany({ data: CLINIC_FEATURE_KEYS.map(key => ({ doctorId: id, key, enabled: !disabled.has(key) })), skipDuplicates: true });
-    await tx.clinicFeatureToggle.updateMany({ where: { doctorId: id, key: { in: CLINIC_FEATURE_KEYS.filter(key => disabled.has(key)) } }, data: { enabled: false } });
-    await tx.clinicFeatureToggle.updateMany({ where: { doctorId: id, key: { in: CLINIC_FEATURE_KEYS.filter(key => !disabled.has(key)) } }, data: { enabled: true } });
+    await tx.clinicFeatureToggle.createMany({ data: practiceKeys.map(key => ({ doctorId: id, key, enabled: !disabled.has(key) })), skipDuplicates: true });
+    await tx.clinicFeatureToggle.updateMany({ where: { doctorId: id, key: { in: practiceKeys.filter(key => disabled.has(key)) } }, data: { enabled: false } });
+    await tx.clinicFeatureToggle.updateMany({ where: { doctorId: id, key: { in: practiceKeys.filter(key => !disabled.has(key)) } }, data: { enabled: true } });
   });
   invalidateClinicFeatureCache(doctorId);
 }

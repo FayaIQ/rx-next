@@ -239,6 +239,7 @@ model PatientVisit {
   visitDate          DateTime          @map("visit_date") @db.Date
   summary            String?           @db.VarChar(500)
   notes              String?
+  examinations       String?
   appointmentId      BigInt?           @map("appointment_id")
   prescriptionId     BigInt?           @map("prescription_id")
   treatmentSessionId BigInt?           @unique @map("treatment_session_id")
@@ -372,11 +373,13 @@ model Medicine {
   quantity  String    @db.VarChar(255)
   period    String    @db.VarChar(255)
   timeOfUse String    @map("time_of_use") @db.VarChar(255)
+  importedCatalogEntry Boolean @default(false) @map("imported_catalog_entry")
   doctorId  BigInt    @map("doctor_id")
   createdAt DateTime? @map("created_at") @db.Timestamp(0)
   updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamp(0)
   doctor    User      @relation(fields: [doctorId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "medicines_doctor_id_foreign")
 
+  @@index([doctorId, name, id], map: "medicines_doctor_name_id_idx")
   @@map("medicines")
 }
 

@@ -99,6 +99,7 @@ type PatientFile = {
     visitDate: string;
     summary: string | null;
     notes: string | null;
+    examinations: string | null;
   }>;
   toothImages: Array<{
     id: number;
@@ -129,6 +130,7 @@ type ManualVisitInput = {
   visitDate: string;
   summary: string;
   notes: string;
+  examinations?: string;
   clientRequestId: string;
 };
 
@@ -136,6 +138,8 @@ export function PatientFileClient({ patientId }: { patientId: number }) {
   const { t, locale } = useLocale();
   const dentalEnabled = useClinicFeatureEnabled("dental");
   const treatmentEnabled = useClinicFeatureEnabled("treatment");
+  const financesEnabled = useClinicFeatureEnabled("finances");
+  const examinationsEnabled = useClinicFeatureEnabled("visit_examinations");
   const dateLocale = locale === "ar" ? "ar-IQ" : "en-GB";
   const [tab, setTab] = useState<TabId>("overview");
   const queryClient = useQueryClient();
@@ -173,17 +177,19 @@ export function PatientFileClient({ patientId }: { patientId: number }) {
     if (item.id === "history") return !!data?.medicalSource;
     if (item.id === "dental" || item.id === "images") return dentalEnabled;
     if (item.id === "treatment") return treatmentEnabled;
+    if (item.id === "finance") return financesEnabled;
     return true;
   });
 
   useEffect(() => {
     if (
       ((!dentalEnabled && (tab === "dental" || tab === "images")) ||
-        (!treatmentEnabled && tab === "treatment"))
+        (!treatmentEnabled && tab === "treatment") ||
+        (!financesEnabled && tab === "finance"))
     ) {
       setTab("overview");
     }
-  }, [dentalEnabled, treatmentEnabled, tab]);
+  }, [dentalEnabled, treatmentEnabled, financesEnabled, tab]);
 
   if (isLoading) {
     return <div className="h-40 animate-pulse rounded-xl bg-slate-100" />;
@@ -208,7 +214,7 @@ export function PatientFileClient({ patientId }: { patientId: number }) {
 
   return (
     <div className="space-y-4">
-      <PatientAccountPanel key={`${patientId}-${tab === "finance"}`} patientId={patientId} compact={tab !== "finance"} />
+      {financesEnabled && <PatientAccountPanel key={`${patientId}-${tab === "finance"}`} patientId={patientId} compact={tab !== "finance"} />}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" asChild>
           <Link href={`/home?patientId=${patientId}`}>
@@ -429,7 +435,7 @@ export function PatientFileClient({ patientId }: { patientId: number }) {
                           status: s.status,
                         })}
                         {s.scheduledDate ? ` · ${s.scheduledDate}` : ""}
-                        <SessionBillingButton sessionId={s.id} billing={s.billing} />
+                        {financesEnabled && <SessionBillingButton sessionId={s.id} billing={s.billing} />}
                       </li>
                     ))}
                   </ul>
@@ -448,6 +454,7 @@ export function PatientFileClient({ patientId }: { patientId: number }) {
       {tab === "visits" ? (
         <VisitLogSection
           visits={data.visits}
+          examinationsEnabled={examinationsEnabled}
           onAdd={(body) => addVisitMutation.mutateAsync(body)}
           isPending={addVisitMutation.isPending}
           t={t}
@@ -461,7 +468,7 @@ export function PatientFileClient({ patientId }: { patientId: number }) {
         </div>
       ) : null}
 
-      {tab === "finance" ? (
+      {financesEnabled && tab === "finance" ? (
         <div className="space-y-2">
           {data.finance.length === 0 ? (
             <p className="text-sm text-rx-muted">{t("patientFile.noFinance")}</p>
@@ -667,11 +674,13 @@ function PatientPortalSection({
 
 function VisitLogSection({
   visits,
+  examinationsEnabled,
   onAdd,
   isPending,
   t,
 }: {
   visits: PatientFile["visits"];
+  examinationsEnabled: boolean;
   onAdd: (body: ManualVisitInput) => Promise<unknown>;
   isPending: boolean;
   t: TranslateFn;
@@ -683,17 +692,20 @@ function VisitLogSection({
   );
   const [summary, setSummary] = useState("");
   const [notes, setNotes] = useState("");
+  const [examinations, setExaminations] = useState("");
+  const hasContent = !!(summary.trim() || notes.trim() || (examinationsEnabled && examinations.trim()));
   const saving = useRef(false);
   const requestId = useRef<string | null>(null);
 
   async function saveVisit() {
-    if (saving.current || isPending || !visitDate || (!summary.trim() && !notes.trim())) return;
+    if (saving.current || isPending || !visitDate || !hasContent) return;
     saving.current = true;
     requestId.current ??= crypto.randomUUID();
     try {
-      await onAdd({ visitDate, summary, notes, clientRequestId: requestId.current });
+      await onAdd({ visitDate, summary, notes, examinations: examinationsEnabled ? examinations : undefined, clientRequestId: requestId.current });
       setSummary("");
       setNotes("");
+      setExaminations("");
       requestId.current = null;
     } catch {
       // The mutation displays the error. Reuse the request ID on retry because
@@ -729,9 +741,23 @@ function VisitLogSection({
           onChange={(e) => setNotes(e.target.value)}
           placeholder={t("patientFile.visitNotesPh")}
         />
+        {examinationsEnabled && (
+          <div className="space-y-1">
+            <Label htmlFor="visit-examinations" className="text-xs">{t("patientFile.examinations")}</Label>
+            <Textarea
+              id="visit-examinations"
+              rows={3}
+              maxLength={4000}
+              value={examinations}
+              disabled={isPending}
+              onChange={(e) => setExaminations(e.target.value)}
+              placeholder={t("patientFile.examinationsPh")}
+            />
+          </div>
+        )}
         <Button
           size="sm"
-          disabled={isPending || !visitDate || (!summary.trim() && !notes.trim())}
+          disabled={isPending || !visitDate || !hasContent}
           onClick={saveVisit}
         >
           <Stethoscope size={14} />
@@ -745,6 +771,12 @@ function VisitLogSection({
               {new Date(v.visitDate).toLocaleDateString(dateLocale, { timeZone: "Asia/Baghdad" })} — {v.summary ?? t("patientFile.visitFallback")}
             </p>
             {v.notes ? <p className="text-xs text-slate-600">{v.notes}</p> : null}
+            {v.examinations && (
+              <div className="mt-2 text-xs text-slate-600">
+                <p className="font-semibold">{t("patientFile.examinations")}</p>
+                <p className="whitespace-pre-wrap">{v.examinations}</p>
+              </div>
+            )}
           </div>
         ))}
       </div>

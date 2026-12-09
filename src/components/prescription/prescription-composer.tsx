@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { DemoFrameStatus } from "@/components/landing/demo-frame-status";
 import { AppHeader } from "@/components/layout/app-header";
 import { useLocale } from "@/i18n/locale-provider";
+import { useClinicFeatureEnabled } from "@/components/clinic/clinic-features-provider";
 import { PageContent } from "@/components/ui/page-shell";
 import {
   Card,
@@ -165,6 +166,7 @@ function PersonalFieldInputs({
 }
 
 export function PrescriptionComposer() {
+  const financesEnabled = useClinicFeatureEnabled("finances");
   const router = useRouter();
   const searchParams = useSearchParams();
   const editId = searchParams.get("id");
@@ -281,6 +283,7 @@ export function PrescriptionComposer() {
   const { data: financeSettingsData } = useQuery({
     queryKey: ["finance-settings", "prescription-snapshot"],
     queryFn: fetchFinanceSettingsOfflineFirst,
+    enabled: financesEnabled,
   });
 
   useEffect(() => {
@@ -640,7 +643,7 @@ export function PrescriptionComposer() {
         diagnosis: diagnosis || null,
         // The fee itself is snapshotted server-side from clinic settings at
         // creation time; the client only controls the waived flag.
-        consultationFeeWaived,
+        consultationFeeWaived: financesEnabled ? consultationFeeWaived : undefined,
         additionalInfo: buildPrescriptionAdditionalInfo(
           savedAdditionalInfo,
           documentKind,
@@ -1250,7 +1253,7 @@ export function PrescriptionComposer() {
                   : "composer.prescription"
               )}
             >
-              <section className="rounded-xl border border-rx-border bg-rx-bg-subtle/50 p-4">
+              {financesEnabled && <section className="rounded-xl border border-rx-border bg-rx-bg-subtle/50 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm font-semibold text-rx-text">
                     {t("composer.consultationFee")}
@@ -1367,7 +1370,7 @@ export function PrescriptionComposer() {
                   />
                   {t("composer.waiveConsultationFee")}
                 </label>
-              </section>
+              </section>}
 
               {recipeFields.length > 0 && (
                 <section className="space-y-3">

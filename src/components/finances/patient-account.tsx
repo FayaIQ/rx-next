@@ -9,6 +9,7 @@ import { formatMoney } from "@/lib/finance/constants";
 import type { AccountTotal, SessionBilling } from "@/lib/finance/session-balance";
 import { billingRequest, DebtBadge, SessionBillingButton } from "./session-billing";
 import { tTreatmentTarget, tTreatmentType } from "@/lib/i18n-labels";
+import { useClinicFeatureEnabled } from "@/components/clinic/clinic-features-provider";
 
 export type PatientAccount = {
   totals: AccountTotal[];
@@ -25,9 +26,10 @@ export function AccountTotals({ totals }: { totals: AccountTotal[] }) {
 
 export function PatientAccountPanel({ patientId, compact = false }: { patientId: number; compact?: boolean }) {
   const { t } = useLocale();
+  const financesEnabled = useClinicFeatureEnabled("finances");
   const [expanded, setExpanded] = useState(!compact);
-  const query = useQuery({ queryKey: ["patient-account", patientId], networkMode: "always", retry: false, queryFn: () => billingRequest<PatientAccount>(`/api/patients/${patientId}/account`), enabled: patientId > 0 });
-  if (patientId <= 0) return null;
+  const query = useQuery({ queryKey: ["patient-account", patientId], networkMode: "always", retry: false, queryFn: () => billingRequest<PatientAccount>(`/api/patients/${patientId}/account`), enabled: financesEnabled && patientId > 0 });
+  if (!financesEnabled || patientId <= 0) return null;
   if (query.isPending) return <p className="text-xs text-rx-muted">{t("billing.loading")}</p>;
   if (query.isError) return <div role="alert" className="rounded-lg border border-red-200 p-3 text-xs text-red-700">{t("billing.loadError")} <Button size="sm" variant="ghost" onClick={() => query.refetch()}>{t("billing.retry")}</Button></div>;
   const { totals, sessions, plans = [] } = query.data;

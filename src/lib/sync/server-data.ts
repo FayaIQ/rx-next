@@ -125,7 +125,7 @@ export async function fetchDoctorHydration(doctorId: number) {
           fieldValues: true,
         },
       }),
-      prisma.medicine.findMany({ where: { doctorId: doctorDbId } }),
+      prisma.medicine.findMany({ where: { doctorId: doctorDbId, importedCatalogEntry: false } }),
       prisma.appointment.findMany({
         where: { doctorId: doctorDbId },
         orderBy: { appointmentDatetime: "desc" },
@@ -241,7 +241,7 @@ export async function fetchDoctorChanges(doctorId: number, since: Date) {
       },
     }),
     prisma.medicine.findMany({
-      where: { doctorId: doctorDbId, updatedAt: { gt: since } },
+      where: { doctorId: doctorDbId, importedCatalogEntry: false, updatedAt: { gt: since } },
     }),
     prisma.prescription.findMany({
       where: { doctorId: doctorDbId, updatedAt: { gt: since } },

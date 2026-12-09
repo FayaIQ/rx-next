@@ -1140,6 +1140,8 @@ export const en: MessageCatalog = {
     summary: "Summary",
     summaryPh: "e.g. Follow-up",
     visitNotesPh: "Visit notes",
+    examinations: "Examinations",
+    examinationsPh: "Enter the test name and result or notes",
     saveVisit: "Save visit",
     visitFallback: "Visit",
     removeImage: "Remove image",

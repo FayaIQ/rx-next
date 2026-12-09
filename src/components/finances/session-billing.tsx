@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useLocale } from "@/i18n/locale-provider";
 import { formatMoney } from "@/lib/finance/constants";
 import type { SessionBilling, AccountTotal } from "@/lib/finance/session-balance";
+import { useClinicFeatureEnabled } from "@/components/clinic/clinic-features-provider";
 import type { FinanceTransactionDto } from "@/lib/api/rx-client";
 import { todayDateKey } from "@/lib/treatment/constants";
 
@@ -32,9 +33,10 @@ export function useInvalidateBilling() {
 
 export function DebtBadge({ totals }: { totals?: AccountTotal[] }) {
   const { t, locale } = useLocale();
+  const financesEnabled = useClinicFeatureEnabled("finances");
   const online = useSyncStore(state => state.online);
   const debts = totals?.filter(row => row.remaining > 0) ?? [];
-  if (!debts.length) return null;
+  if (!financesEnabled || !debts.length) return null;
   return <span className="inline-flex flex-wrap gap-1 rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">
     {t("billing.patientDebt")}: {debts.map(row => formatMoney(row.remaining, row.currency, locale)).join(" · ")} {!online && `· ${t("billing.cached")}`}
   </span>;
@@ -42,6 +44,8 @@ export function DebtBadge({ totals }: { totals?: AccountTotal[] }) {
 
 export function BillingStatus({ billing }: { billing?: SessionBilling }) {
   const { t, locale } = useLocale();
+  const financesEnabled = useClinicFeatureEnabled("finances");
+  if (!financesEnabled) return null;
   if (!billing || billing.status === "unpriced") return <span className="text-xs text-rx-muted">{t("billing.unpriced")}</span>;
   return <span className={`text-xs ${billing.remaining > 0 ? "text-amber-800" : "text-emerald-700"}`}>
     {t(`billing.${billing.status}`)} · {t(billing.scope === "plan" ? "billing.planFee" : "billing.fee")}: {formatMoney(billing.fee ?? 0, billing.currency, locale)} · {t("billing.paidAmount")}: {formatMoney(billing.paid, billing.currency, locale)} · {t("billing.remaining")}: {formatMoney(billing.remaining, billing.currency, locale)}
@@ -50,7 +54,9 @@ export function BillingStatus({ billing }: { billing?: SessionBilling }) {
 
 export function SessionBillingButton({ sessionId, planId, billing }: { sessionId?: number; planId?: number; billing?: SessionBilling }) {
   const { t } = useLocale();
+  const financesEnabled = useClinicFeatureEnabled("finances");
   const [open, setOpen] = useState(false);
+  if (!financesEnabled) return null;
   return <div className="flex flex-wrap items-center gap-2">
     <BillingStatus billing={billing} />
     <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={(planId ?? sessionId ?? 0) <= 0} onClick={() => setOpen(true)}>{t(planId || billing?.scope === "plan" ? "billing.planAccount" : "billing.manage")}</Button>

@@ -7,6 +7,7 @@ export function serializePatientVisit(visit: {
   visitDate: Date;
   summary: string | null;
   notes: string | null;
+  examinations?: string | null;
   appointmentId: bigint | null;
   prescriptionId: bigint | null;
   treatmentSessionId: bigint | null;
@@ -20,6 +21,7 @@ export function serializePatientVisit(visit: {
     visitDate: visit.visitDate.toISOString().slice(0, 10),
     summary: visit.summary,
     notes: visit.notes,
+    examinations: visit.examinations ?? null,
     appointmentId: visit.appointmentId ? fromDbId(visit.appointmentId) : null,
     prescriptionId: visit.prescriptionId ? fromDbId(visit.prescriptionId) : null,
     treatmentSessionId: visit.treatmentSessionId

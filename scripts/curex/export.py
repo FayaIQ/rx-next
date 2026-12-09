@@ -179,6 +179,7 @@ def main():
     parser.add_argument("--source-file", type=Path, required=True)
     parser.add_argument("--evidence-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--include-drug-catalog", action="store_true")
     args = parser.parse_args()
     assert re.fullmatch(r"[A-Za-z0-9_-]+", args.database)
     args.output_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -215,7 +216,8 @@ def main():
     backup_local = headers[0]["BackupFinishDate"].replace(" ", "T")
     patients, visits, files = {}, {}, []
     stats = {"total": 0, "states": {"ready": 0, "review": 0, "excluded": 0}, "entities": {}, "reviewReasons": {}}
-    for entity in ENTITIES:
+    entities = [*ENTITIES, "DrugCatalog"] if args.include_drug_catalog else ENTITIES
+    for entity in entities:
         # Only diagnosis reference rows actually used by this clinic's data are copied.
         where = " WHERE t.Id IN (SELECT DiagnosisIcd10Id FROM dbo.Visits WHERE DiagnosisIcd10Id IS NOT NULL UNION SELECT Icd10DiagnosisId FROM dbo.PatientDiagnoses WHERE Icd10DiagnosisId IS NOT NULL UNION SELECT DiagnosisIcd10Id FROM dbo.VisitTemplates WHERE DiagnosisIcd10Id IS NOT NULL)" if entity == "Icd10Diagnoses" else ""
         expected = query("SELECT COUNT_BIG(*) AS n FROM dbo.[" + entity + "] t" + where + " FOR JSON PATH;")[0]["n"]

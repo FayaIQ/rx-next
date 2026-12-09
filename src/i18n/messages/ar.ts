@@ -1124,6 +1124,8 @@ export const ar = {
     summary: "الملخص",
     summaryPh: "مثال: مراجعة",
     visitNotesPh: "ملاحظات الزيارة",
+    examinations: "الفحوصات",
+    examinationsPh: "اكتب اسم الفحص والنتيجة أو الملاحظات",
     saveVisit: "حفظ الزيارة",
     visitFallback: "زيارة",
     removeImage: "حذف الصورة",

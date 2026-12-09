@@ -1,17 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
-import type { MedicinePresetDto } from "@/lib/api/rx-client";
+import { rxApi, type MedicinePresetDto } from "@/lib/api/rx-client";
 import {
   getMedicineFieldOptions,
   type MedicineFillField,
 } from "@/lib/medicine-preset-utils";
 import {
   filterMedicineGroups,
+  groupMedicinesByName,
+  medicineGroupKey,
   type MedicineGroup,
 } from "@/lib/medicine-utils";
 import { cn } from "@/lib/utils";
@@ -140,11 +143,35 @@ export function MedicineRowEditor({
   );
   const [nameHighlight, setNameHighlight] = useState(-1);
   const [usageHighlight, setUsageHighlight] = useState(-1);
+  const [selectedGroup, setSelectedGroup] = useState<MedicineGroup | null>(null);
+  const [search, setSearch] = useState("");
+  const term = row.name.trim();
 
-  const suggestions = useMemo(
-    () => (isOpen ? filterMedicineGroups(groups, row.name) : []),
-    [isOpen, groups, row.name]
-  );
+  useEffect(() => {
+    if (!isOpen) return;
+    const timer = setTimeout(() => setSearch(term), 250);
+    return () => clearTimeout(timer);
+  }, [isOpen, term]);
+
+  const { data: remoteMatches } = useQuery({
+    queryKey: ["medicines", "name-suggestions", search],
+    queryFn: () => rxApi.medicines.list({ q: search, pageSize: 30 }),
+    enabled: isOpen && search === term && search.length >= 2,
+    retry: false,
+  });
+
+  const suggestions = useMemo(() => {
+    if (!isOpen) return [];
+    const localMatches = filterMedicineGroups(groups, term);
+    if (search !== term || !remoteMatches?.medicines.length) return localMatches;
+    const variants = localMatches.flatMap((group) => group.variants);
+    return filterMedicineGroups(groupMedicinesByName([...variants, ...remoteMatches.medicines]), term);
+  }, [isOpen, groups, term, search, remoteMatches]);
+
+  const usageGroups = useMemo(() => {
+    if (!selectedGroup || selectedGroup.key !== medicineGroupKey(row.name)) return groups;
+    return [selectedGroup, ...groups.filter((group) => group.key !== selectedGroup.key)];
+  }, [groups, row.name, selectedGroup]);
 
   useEffect(() => {
     if (nameHighlight < 0) return;
@@ -162,12 +189,13 @@ export function MedicineRowEditor({
   const fieldOptions = useMemo(() => {
     const map = new Map<MedicineFillField, ReturnType<typeof getMedicineFieldOptions>>();
     for (const [field] of USAGE_FIELDS) {
-      map.set(field, getMedicineFieldOptions(field, row, groups, presets));
+      map.set(field, getMedicineFieldOptions(field, row, usageGroups, presets));
     }
     return map;
-  }, [row, groups, presets]);
+  }, [row, usageGroups, presets]);
 
   function selectGroup(selected: MedicineGroup) {
+    setSelectedGroup(selected);
     onClose();
     onChange({
       ...row,
@@ -185,7 +213,7 @@ export function MedicineRowEditor({
     // The blur timer may run after another field was edited; never write its old row snapshot.
     const current = latestRow.current;
     if (current[field].trim()) return;
-    const options = getMedicineFieldOptions(field, current, groups, presets);
+    const options = getMedicineFieldOptions(field, current, usageGroups, presets);
     if (options.length === 1) onChange({ ...current, [field]: options[0]!.value });
   }
 

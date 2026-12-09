@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { toDbId } from "@/lib/bigint";
 import { apiError } from "@/lib/api/response";
-import { isClinicFeatureEffectivelyEnabled } from "@/lib/clinic-features-shared";
+import { defaultClinicFeatureEnabled, isClinicFeatureEffectivelyEnabled } from "@/lib/clinic-features-shared";
 
 export const CLINIC_FEATURE_KEYS = [
   "home",
@@ -19,6 +19,7 @@ export const CLINIC_FEATURE_KEYS = [
   "search",
   "alerts",
   "tasks",
+  "visit_examinations",
 ] as const;
 
 export type ClinicFeatureKey = (typeof CLINIC_FEATURE_KEYS)[number];
@@ -157,6 +158,13 @@ export const CLINIC_FEATURE_DEFINITIONS: ClinicFeatureDefinition[] = [
     apiPatterns: [/^\/api\/tasks(\/|$)/],
     navHref: "/tasks",
   },
+  {
+    key: "visit_examinations",
+    label: "تسجيل الفحوصات",
+    description: "إضافة نتائج الفحوصات إلى سجل زيارات المريض",
+    routes: [],
+    apiPatterns: [],
+  },
 ];
 
 const DEFINITION_BY_KEY = Object.fromEntries(
@@ -164,7 +172,7 @@ const DEFINITION_BY_KEY = Object.fromEntries(
 ) as Record<ClinicFeatureKey, ClinicFeatureDefinition>;
 
 const DEFAULT_ENABLED = Object.fromEntries(
-  CLINIC_FEATURE_KEYS.map((key) => [key, true])
+  CLINIC_FEATURE_KEYS.map((key) => [key, defaultClinicFeatureEnabled(key)])
 ) as Record<ClinicFeatureKey, boolean>;
 
 const FEATURE_EXEMPT_API_PREFIXES = [
@@ -356,6 +364,10 @@ export function resolveClinicFeatureForApi(
 
   // Patient APIs have a broad parent pattern, so resolve their feature-specific
   // children before the general patients module.
+  if (/^\/api\/patients\/\d+\/account(\/|$)/.test(pathname) ||
+      /^\/api\/treatment-(plans|sessions)\/\d+\/billing(\/|$)/.test(pathname)) {
+    return "finances";
+  }
   if (
     /^\/api\/patients\/\d+\/(dental-chart|tooth-images)(\/|$)/.test(pathname)
   ) {

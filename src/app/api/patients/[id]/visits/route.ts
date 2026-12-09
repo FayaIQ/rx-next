@@ -8,6 +8,7 @@ import { serializePatientVisit } from "@/lib/visit/serializer";
 import { parseDateKey } from "@/lib/treatment/plan-utils";
 import { createManualVisit, VisitRequestConflictError } from "@/lib/visit/create-manual-visit";
 import { manualVisitCreateSchema } from "@/lib/validations/visit";
+import { isClinicFeatureEnabled } from "@/lib/clinic-features";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -47,6 +48,10 @@ export async function POST(request: Request, { params }: Params) {
     if (!patient) return apiNotFound("المريض غير موجود");
 
     const body = manualVisitCreateSchema.parse(await request.json());
+    const examinations = body.examinations?.trim() || null;
+    if (examinations && !(await isClinicFeatureEnabled(ctx.doctorId, "visit_examinations"))) {
+      return apiError("تسجيل الفحوصات غير متاح لهذا الحساب", 403);
+    }
 
     const visit = await prisma.$transaction((tx) =>
       createManualVisit(tx, {
@@ -55,6 +60,7 @@ export async function POST(request: Request, { params }: Params) {
         visitDate: parseDateKey(body.visitDate),
         summary: body.summary?.trim() || null,
         notes: body.notes?.trim() || null,
+        examinations,
         clientRequestId: body.clientRequestId,
       })
     );

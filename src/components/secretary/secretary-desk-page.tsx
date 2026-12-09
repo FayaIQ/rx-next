@@ -24,6 +24,7 @@ import {
 } from "@/lib/finance/constants";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/i18n/locale-provider";
+import { useClinicFeatureEnabled } from "@/components/clinic/clinic-features-provider";
 
 function todayKey() {
   const d = new Date();
@@ -33,6 +34,7 @@ function todayKey() {
 
 export function SecretaryDeskPage() {
   const { t, locale } = useLocale();
+  const financesEnabled = useClinicFeatureEnabled("finances");
   const queryClient = useQueryClient();
   const today = todayKey();
   const dateLocale = locale === "en" ? "en-GB" : "ar-IQ";
@@ -64,6 +66,7 @@ export function SecretaryDeskPage() {
   const { data: settingsData } = useQuery({
     queryKey: ["finance-settings"],
     queryFn: () => rxApi.finances.getSettings(),
+    enabled: financesEnabled,
   });
 
   const { data: appointmentsData } = useQuery({
@@ -85,11 +88,13 @@ export function SecretaryDeskPage() {
         to: today,
         pageSize: 100,
       }),
+    enabled: financesEnabled,
   });
 
   const { data: summaryData } = useQuery({
     queryKey: ["secretary-desk", "summary", today],
     queryFn: () => rxApi.finances.getSummary({ from: today, to: today }),
+    enabled: financesEnabled,
   });
 
   const settings = settingsData?.settings;
@@ -105,6 +110,7 @@ export function SecretaryDeskPage() {
       />
       <PageContent className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-3">
+          {financesEnabled && <>
           <StatCard
             icon={Stethoscope}
             label={t("secretary.consultationsToday")}
@@ -117,6 +123,7 @@ export function SecretaryDeskPage() {
             value={formatMoney(summary?.totalIncome ?? 0, settings?.currency)}
             tone="income"
           />
+          </>}
           <StatCard
             icon={CalendarDays}
             label={t("secretary.appointmentsToday")}
@@ -127,6 +134,7 @@ export function SecretaryDeskPage() {
 
         <WaitingRoomBoard role="secretary" onChanged={invalidateDesk} />
 
+        {financesEnabled && <>
         <Card className="border-rx-primary/20 shadow-sm ring-1 ring-rx-primary/10">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -186,6 +194,7 @@ export function SecretaryDeskPage() {
           </CardContent>
         </Card>
 
+        </>}
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" asChild>
             <Link href="/secretary/patients">

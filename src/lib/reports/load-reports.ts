@@ -4,10 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { toDbId, fromDbId } from "@/lib/bigint";
 import { reportMonthRange } from "./month-range";
 import { todayDateKey, treatmentTypeLabel } from "@/lib/treatment/constants";
+import { isClinicFeatureEnabled } from "@/lib/clinic-features";
 
 export async function loadDoctorReports(doctorId: number, monthKey?: string) {
   const doctorDbId = toDbId(doctorId);
   const { timestampRange, dateRange, key } = reportMonthRange(monthKey);
+  const financesEnabled = await isClinicFeatureEnabled(doctorId, "finances");
 
   const [
     newPatients,
@@ -41,11 +43,11 @@ export async function loadDoctorReports(doctorId: number, monthKey?: string) {
         updatedAt: timestampRange,
       },
     }),
-    prisma.financeTransaction.groupBy({
+    financesEnabled ? prisma.financeTransaction.groupBy({
       by: ["currency", "type"],
       where: { doctorId: doctorDbId, transactionDate: dateRange },
       _sum: { amount: true },
-    }),
+    }) : Promise.resolve([]),
     prisma.treatmentPlan.groupBy({
       by: ["treatmentType"],
       where: { doctorId: doctorDbId, createdAt: timestampRange },
@@ -57,8 +59,8 @@ export async function loadDoctorReports(doctorId: number, monthKey?: string) {
       take: 5,
       select: { id: true, name: true, createdAt: true },
     }),
-    prisma.treatmentSession.findMany({ where: { doctorId: doctorDbId, plan: { pricingMode: "per_session" }, fee: { not: null } }, select: { fee: true, currency: true, payments: { select: { amount: true } } } }),
-    prisma.treatmentPlan.findMany({ where: { doctorId: doctorDbId, pricingMode: "plan", fee: { not: null } }, select: { fee: true, currency: true, payments: { select: { amount: true } } } }),
+    financesEnabled ? prisma.treatmentSession.findMany({ where: { doctorId: doctorDbId, plan: { pricingMode: "per_session" }, fee: { not: null } }, select: { fee: true, currency: true, payments: { select: { amount: true } } } }) : Promise.resolve([]),
+    financesEnabled ? prisma.treatmentPlan.findMany({ where: { doctorId: doctorDbId, pricingMode: "plan", fee: { not: null } }, select: { fee: true, currency: true, payments: { select: { amount: true } } } }) : Promise.resolve([]),
   ]);
 
   const financialTotals = currencyTotals(finance.map((row) => ({ type: row.type, currency: row.currency, amount: Number(row._sum.amount ?? 0) })));

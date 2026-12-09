@@ -6,8 +6,9 @@ const path = require("node:path");
 const os = require("node:os");
 const readline = require("node:readline");
 const { createHash, randomUUID } = require("node:crypto");
+const { createGunzip } = require("node:zlib");
 
-const ENTITIES = new Set(["Patients", "Visits", "PrescribedDrugs", "Appointments", "LabWorkups", "VitalSigns", "Histories", "PatientChronicConditions", "PatientDiagnoses", "PatientFamilyHistories", "Attachments", "SavedFiles", "DrugTemplates", "PrescriptionListTemplates", "PrescriptionListTemplateItems", "TextTemplates", "VisitTemplates", "VisitTemplateItems", "ReferringDoctors", "HandwrittenDiagnosisCatalog", "Icd10Diagnoses"]);
+const ENTITIES = new Set(["Patients", "Visits", "PrescribedDrugs", "Appointments", "LabWorkups", "VitalSigns", "Histories", "PatientChronicConditions", "PatientDiagnoses", "PatientFamilyHistories", "Attachments", "SavedFiles", "DrugTemplates", "DrugCatalog", "PrescriptionListTemplates", "PrescriptionListTemplateItems", "TextTemplates", "VisitTemplates", "VisitTemplateItems", "ReferringDoctors", "HandwrittenDiagnosisCatalog", "Icd10Diagnoses"]);
 const sha = (value, encoding) => createHash("sha256").update(value, encoding).digest("hex");
 const phoneKey = (s) => String(s).replace(/\D/g, "").replace(/^00/, "").replace(/^964/, "").replace(/^0+/, "");
 async function privateJson(dir, name, value) {
@@ -16,8 +17,13 @@ async function privateJson(dir, name, value) {
   const file = await fsp.open(path.join(dir, name), "wx", 0o600);
   try { await file.writeFile(JSON.stringify(value, null, 2)); await file.sync(); } finally { await file.close(); }
 }
+function exportStream(filename) {
+  return fs.existsSync(filename)
+    ? fs.createReadStream(filename)
+    : fs.createReadStream(`${filename}.gz`).compose(createGunzip());
+}
 async function* rows(filename) {
-  const input = fs.createReadStream(filename, { encoding: "utf8" });
+  const input = exportStream(filename).setEncoding("utf8");
   const lines = readline.createInterface({ input, crlfDelay: Infinity });
   try { for await (const line of lines) if (line) yield JSON.parse(line); }
   finally { lines.close(); input.destroy(); }
@@ -50,9 +56,13 @@ async function verifyExport(directory, progress = () => {}) {
     assert(!entities[entity], "Duplicate export entity");
     const filename = path.join(directory, file.name);
     const hash = createHash("sha256");
-    for await (const chunk of fs.createReadStream(filename)) hash.update(chunk);
+    let bytes = 0;
+    for await (const chunk of exportStream(filename)) {
+      hash.update(chunk);
+      bytes += chunk.length;
+    }
     assert.equal(hash.digest("hex"), file.sha256, "Export file checksum changed");
-    assert.equal((await fsp.stat(filename)).size, file.bytes);
+    assert.equal(bytes, file.bytes);
     const counts = { total: 0, ready: 0, review: 0, excluded: 0 };
     const ids = new Set();
     for await (const row of rows(filename)) {
@@ -134,7 +144,7 @@ async function importArchive(db, { directory, doctorId, expectedPhone, protected
     await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`curex-preview:${doctorId}:${manifest.sourceSha256}`]);
     const before = await existingClinical(db, doctorId);
     const existing = (await db.query("SELECT id::text,status FROM legacy_import_batches WHERE doctor_id=$1 AND source_sha256=$2", [doctorId, manifest.sourceSha256])).rows[0];
-    if (existing?.status === "complete") {
+    if (existing?.status === "complete" || existing?.status === "staged") {
       const actual = await persistedStats(db, existing.id, doctorId);
       assert.deepEqual(actual.states, manifest.stats.states); assert.equal(actual.total, manifest.stats.total);
       for (const [entity, counts] of Object.entries(manifest.stats.entities)) assert.deepEqual(actual.entities[entity] ?? { total: 0, ready: 0, review: 0, excluded: 0 }, counts);
@@ -172,7 +182,7 @@ async function importArchive(db, { directory, doctorId, expectedPhone, protected
     assert.equal(actual.total, manifest.stats.total); assert.deepEqual(actual.states, manifest.stats.states);
     for (const [entity, counts] of Object.entries(manifest.stats.entities)) assert.deepEqual(actual.entities[entity] ?? { total: 0, ready: 0, review: 0, excluded: 0 }, counts);
     assert.deepEqual(await existingClinical(db, doctorId), before, "Existing clinical or financial data changed");
-    await db.query("UPDATE legacy_import_batches SET status='complete' WHERE id=$1 AND doctor_id=$2", [batchId, doctorId]);
+    await db.query("UPDATE legacy_import_batches SET status=$3 WHERE id=$1 AND doctor_id=$2", [batchId, doctorId, manifest.metadata.baseBatchId ? "staged" : "complete"]);
     const result = { mode: "applied", batchId, doctorId, records: actual.total, stats: actual, existingClinicalUnchanged: true, sourceSha256: manifest.sourceSha256 };
     await privateJson(backupDirectory, "verified-before-commit.json", result);
     await db.query("COMMIT"); inTransaction = false;

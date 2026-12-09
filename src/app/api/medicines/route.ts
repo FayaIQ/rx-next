@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   const [medicines, total] = await Promise.all([
     prisma.medicine.findMany({
       where,
-      orderBy: { name: "asc" },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
       skip,
       take: pageSize,
     }),
