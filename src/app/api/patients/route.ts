@@ -3,7 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { requireClinicApi, isClinicApiError } from "@/lib/api/clinic-auth";
 import { apiOk, apiError, apiServerError } from "@/lib/api/response";
 import { patientSchema } from "@/lib/validations/rx";
-import { parseBirthdateInput, normalizePatientPhoneForSave } from "@/lib/patient-utils";
+import {
+  normalizeDigits,
+  normalizePatientPhoneForSave,
+  parseBirthdateInput,
+} from "@/lib/patient-utils";
 import { findPatientWithSamePhone } from "@/lib/patient-phone";
 import { serializePatient, serializePatientLight, fetchVisitStatsMap } from "@/lib/patient-serializer";
 import { upsertPatientFieldValues } from "@/lib/patient-field-value-service";
@@ -12,6 +16,7 @@ import {
   buildPaginationMeta,
   parsePaginationParams,
 } from "@/lib/pagination";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 export async function GET(request: Request) {
@@ -20,25 +25,66 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q")?.trim();
+  const picker = searchParams.get("view") === "picker";
   const { page, pageSize, skip } = parsePaginationParams(searchParams);
+  const normalizedQ = picker && q ? normalizeDigits(q) : q;
+  const phoneTerm = picker && normalizedQ && /^[+\d\s().-]+$/.test(normalizedQ)
+    ? normalizedQ.replace(/[\s().-]/g, "")
+    : undefined;
+  // Match local and international formats even while the user is still typing.
+  const localPhoneTerm = phoneTerm?.replace(/^(?:(?:\+|00)?964(?=7)|(?:\+|00)?963(?=9)|0(?=[79]))/, "");
 
-  const where = {
+  const where: Prisma.PatientWhereInput = {
     doctorId: toDbId(ctx.doctorId),
     ...(q
       ? {
           OR: [
-            { name: { contains: q, mode: "insensitive" as const } },
-            { phone: { contains: q, mode: "insensitive" as const } },
-            { fieldValues: { some: { value: { contains: q, mode: "insensitive" as const }, patientField: { doctorId: toDbId(ctx.doctorId), name: "رقم الملف" } } } },
+            { name: { contains: q, mode: "insensitive" } },
+            { phone: { contains: q, mode: "insensitive" } },
+            ...(phoneTerm && phoneTerm !== q ? [{ phone: { contains: phoneTerm } }] : []),
+            ...(localPhoneTerm && localPhoneTerm.length >= 3 && localPhoneTerm !== phoneTerm
+              ? [{ phone: { contains: localPhoneTerm } }]
+              : []),
+            {
+              fieldValues: {
+                some: {
+                  OR: [
+                    { value: { contains: q, mode: "insensitive" } },
+                    ...(normalizedQ && normalizedQ !== q ? [{ value: { contains: normalizedQ } }] : []),
+                  ],
+                  patientField: { doctorId: toDbId(ctx.doctorId), name: "رقم الملف" },
+                },
+              },
+            },
           ],
         }
       : {}),
   };
 
+  const orderBy = [
+    { updatedAt: { sort: "desc", nulls: "last" } },
+    { createdAt: "desc" },
+    { id: "desc" },
+  ] satisfies Prisma.PatientOrderByWithRelationInput[];
+
+  if (picker) {
+    const [patients, total] = await Promise.all([
+      prisma.patient.findMany({
+        where,
+        orderBy,
+        skip,
+        take: pageSize,
+        select: { id: true, name: true, phone: true },
+      }),
+      prisma.patient.count({ where }),
+    ]);
+    return apiOk({ patients, pagination: buildPaginationMeta(page, pageSize, total) });
+  }
+
   const [patients, total] = await Promise.all([
     prisma.patient.findMany({
       where,
-      orderBy: [{ updatedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
+      orderBy,
       skip,
       take: pageSize,
       include: {
