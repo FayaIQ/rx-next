@@ -53,6 +53,8 @@ export type PatientDto = {
   }>;
 };
 
+type PatientPickerResult = Pick<PatientDto, "id" | "name" | "phone">;
+
 export type MedicineDto = {
   id: number;
   catalogId?: number;
@@ -320,6 +322,12 @@ async function handleResponse<T>(res: Response | Promise<Response>): Promise<T> 
 
 export const rxApi = {
   patients: {
+    listForPicker: (q: string, page: number, signal: AbortSignal) => {
+      const params = new URLSearchParams({ view: "picker", q, page: String(page) });
+      return handleResponse<{ patients: PatientPickerResult[]; pagination: PaginationMeta }>(
+        fetch(`/api/patients?${params}`, { signal })
+      );
+    },
     list: (params?: { q?: string; page?: number; pageSize?: number }) => {
       const sp = new URLSearchParams();
       if (params?.q) sp.set("q", params.q);

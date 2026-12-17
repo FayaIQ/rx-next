@@ -3,9 +3,11 @@
 import { ClinicDebtsPanel, type PatientAccount } from "@/components/finances/patient-account";
 import { billingRequest, useInvalidateBilling } from "@/components/finances/session-billing";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type ReactNode,
@@ -60,6 +62,7 @@ import {
 type FilterType = "all" | "income" | "expense";
 type PeriodPreset = "today" | "week" | "month" | "last_month" | "year" | "custom";
 
+type TransactionPatient = { id: number; name: string };
 type TransactionFormState = {
   type: "income" | "expense";
   category: string;
@@ -68,7 +71,7 @@ type TransactionFormState = {
   paymentMethod: string;
   description: string;
   transactionDate: string;
-  patientId: string;
+  patient: TransactionPatient | null;
   treatmentSessionId: string;
   paymentRequestId: string;
 };
@@ -130,7 +133,7 @@ function emptyForm(type: "income" | "expense"): TransactionFormState {
     paymentMethod: "cash",
     description: "",
     transactionDate: todayKey(),
-    patientId: "",
+    patient: null,
     treatmentSessionId: "",
     paymentRequestId: "",
   };
@@ -248,13 +251,6 @@ export function FinancesPage({ title, subtitle }: Props) {
       }),
   });
 
-  const { data: patientsData } = useQuery({
-    queryKey: ["patients", "finance-picker"],
-    queryFn: () => rxApi.patients.list({ pageSize: 200 }),
-    enabled: dialogOpen,
-  });
-
-  const patients = patientsData?.patients ?? [];
   const transactions = txData?.transactions ?? [];
   const pagination = txData?.pagination;
   const summary = summaryData?.summary;
@@ -295,7 +291,7 @@ export function FinancesPage({ title, subtitle }: Props) {
         paymentMethod: form.paymentMethod || null,
         description: form.description || null,
         transactionDate: form.transactionDate,
-        patientId: form.patientId ? Number(form.patientId) : null,
+        patientId: form.patient?.id ?? null,
       };
       if (!editing && form.type === "income" && form.treatmentSessionId) {
         const target = form.treatmentSessionId.startsWith("plan:") ? `/api/treatment-plans/${form.treatmentSessionId.slice(5)}/billing` : `/api/treatment-sessions/${form.treatmentSessionId}/billing`;
@@ -377,7 +373,7 @@ export function FinancesPage({ title, subtitle }: Props) {
       paymentMethod: tx.paymentMethod ?? "cash",
       description: tx.description ?? "",
       transactionDate: tx.transactionDate,
-      patientId: tx.patientId ? String(tx.patientId) : "",
+      patient: tx.patientId ? { id: tx.patientId, name: tx.patient?.name ?? `#${tx.patientId}` } : null,
       treatmentSessionId: "", paymentRequestId: "",
     });
     setDialogOpen(true);
@@ -1070,7 +1066,6 @@ export function FinancesPage({ title, subtitle }: Props) {
           form={form}
           setForm={setForm}
           categoryOptions={categoryOptions}
-          patients={patients}
           settings={settings}
           saving={saveTxMutation.isPending}
           t={t}
@@ -1313,7 +1308,6 @@ function TransactionDialog({
   form,
   setForm,
   categoryOptions,
-  patients,
   settings,
   saving,
   t,
@@ -1324,17 +1318,17 @@ function TransactionDialog({
   form: TransactionFormState;
   setForm: Dispatch<SetStateAction<TransactionFormState>>;
   categoryOptions: Array<{ id: string; label: string }>;
-  patients: Array<{ id: number; name: string }>;
   settings?: FinanceSettingsDto;
   saving: boolean;
   t: TranslateFn;
   onSave: () => void;
   onClose: () => void;
 }) {
+  const patientId = form.patient?.id ?? 0;
   const accountQuery = useQuery({
-    queryKey: ["patient-account", Number(form.patientId)],
-    queryFn: () => billingRequest<PatientAccount>(`/api/patients/${form.patientId}/account`),
-    enabled: !editing && form.type === "income" && Number(form.patientId) > 0,
+    queryKey: ["patient-account", patientId],
+    queryFn: () => billingRequest<PatientAccount>(`/api/patients/${patientId}/account`),
+    enabled: !editing && form.type === "income" && patientId > 0,
   });
   const { locale } = useLocale();
   return (
@@ -1490,26 +1484,15 @@ function TransactionDialog({
           </div>
 
           {form.type === "income" ? (
-            <div className="space-y-1.5">
-              <Label>{t("finances.patientOptional")}</Label>
-              <select
-                className="h-10 w-full rounded-lg border border-rx-border bg-white px-3 text-sm"
-                value={form.patientId}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, patientId: e.target.value, treatmentSessionId: "" }))
-                }
-              >
-                <option value="">{t("finances.noPatient")}</option>
-                {patients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <TransactionPatientPicker
+              patient={form.patient}
+              disabled={saving}
+              onChange={(patient) => setForm((f) => ({ ...f, patient, treatmentSessionId: "" }))}
+              t={t}
+            />
           ) : null}
 
-          {!editing && form.type === "income" && form.patientId ? (
+          {!editing && form.type === "income" && patientId > 0 ? (
             <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3">
               <Label htmlFor="payment-session">{t("billing.allocate")}</Label>
               <select id="payment-session" disabled={saving || accountQuery.isPending || accountQuery.isError} className="h-10 w-full rounded-lg border bg-white px-2 text-sm" value={form.treatmentSessionId} onChange={event => {
@@ -1551,6 +1534,167 @@ function TransactionDialog({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function TransactionPatientPicker({
+  patient,
+  disabled,
+  onChange,
+  t,
+}: {
+  patient: TransactionPatient | null;
+  disabled: boolean;
+  onChange: (patient: TransactionPatient | null) => void;
+  t: TranslateFn;
+}) {
+  const container = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [active, setActive] = useState(false);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const term = search.trim();
+  const showResults = active && !patient;
+  const waiting = term !== query;
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(term), 250);
+    return () => clearTimeout(timer);
+  }, [term]);
+
+  useEffect(() => {
+    if (!showResults) return;
+
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (event.target instanceof Node && !container.current?.contains(event.target)) {
+        setActive(false);
+        setSearch("");
+      }
+    }
+
+    document.addEventListener("click", closeOnOutsideClick);
+    return () => document.removeEventListener("click", closeOnOutsideClick);
+  }, [showResults]);
+
+  const results = useInfiniteQuery({
+    queryKey: ["patients", "finance-picker", query],
+    queryFn: ({ pageParam, signal }) => rxApi.patients.listForPicker(query, pageParam, signal),
+    initialPageParam: 1,
+    getNextPageParam: ({ pagination }) => pagination.hasNext ? pagination.page + 1 : undefined,
+    enabled: showResults && !waiting,
+    networkMode: "always",
+    retry: false,
+  });
+  const matches = results.data?.pages.flatMap((page) => page.patients) ?? [];
+
+  function select(next: TransactionPatient | null) {
+    input.current?.focus();
+    setSearch("");
+    setActive(!next);
+    onChange(next);
+  }
+
+  return (
+    <div
+      ref={container}
+      className="space-y-1.5"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && showResults) {
+          event.stopPropagation();
+          input.current?.focus();
+          setActive(false);
+          setSearch("");
+        }
+      }}
+    >
+      <Label htmlFor="transaction-patient">{t("finances.patientOptional")}</Label>
+      <div className="relative">
+        <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-rx-muted" />
+        <Input
+          id="transaction-patient"
+          ref={input}
+          autoComplete="off"
+          className={cn("ps-9", patient && "pe-10")}
+          placeholder={t("finances.patientSearch")}
+          value={patient?.name ?? search}
+          readOnly={!!patient}
+          disabled={disabled}
+          onFocus={() => { if (!patient) setActive(true); }}
+          onClick={() => { if (!patient) setActive(true); }}
+          onChange={(event) => {
+            setActive(true);
+            setSearch(event.target.value);
+          }}
+        />
+        {patient && (
+          <button
+            type="button"
+            aria-label={t("finances.removePatient")}
+            disabled={disabled}
+            className="absolute inset-y-0 end-0 flex w-10 items-center justify-center rounded-e-xl text-rx-muted hover:text-rx-text"
+            onClick={() => select(null)}
+          >
+            <X size={16} aria-hidden />
+          </button>
+        )}
+      </div>
+      {showResults && (
+        <div className="rounded-lg border border-rx-border">
+          {waiting || results.isPending ? (
+            <p role="status" className="px-3 py-2 text-sm text-rx-muted">{t("search.searching")}</p>
+          ) : (
+            <>
+              {matches.length > 0 && (
+                <ul className="max-h-36 divide-y divide-rx-border overflow-y-auto">
+                  {matches.map(({ id, name, phone }) => (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        className="flex w-full flex-wrap items-center justify-between gap-x-3 px-3 py-2 text-start text-sm hover:bg-rx-bg-subtle focus-visible:bg-rx-bg-subtle"
+                        onClick={() => select({ id, name })}
+                      >
+                        <span>{name}</span>
+                        {phone && <span dir="ltr" className="text-xs text-rx-muted">{phone}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {results.isError ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <p role="status" className="text-sm text-rx-muted">{t("finances.patientSearchError")}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={disabled || results.isFetching}
+                    onClick={() => results.isFetchNextPageError ? void results.fetchNextPage() : void results.refetch()}
+                  >
+                    {t("patientFile.retry")}
+                  </Button>
+                </div>
+              ) : matches.length === 0 ? (
+                <p role="status" className="px-3 py-2 text-sm text-rx-muted">
+                  {t("finances.patientSearchEmpty")}
+                </p>
+              ) : results.hasNextPage && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-full rounded-t-none border-t border-rx-border"
+                  disabled={disabled || results.isFetching}
+                  onClick={() => void results.fetchNextPage()}
+                >
+                  {t(results.isFetchingNextPage ? "common.loading" : "finances.patientSearchMore")}
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
