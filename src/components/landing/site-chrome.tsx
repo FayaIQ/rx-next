@@ -72,7 +72,7 @@ export function SiteHeader() {
 }
 
 export function SiteFooter() {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const whatsappUrl = useSalesWhatsapp();
   const year = new Date().getFullYear();
 
@@ -88,6 +88,37 @@ export function SiteFooter() {
                 className="text-slate-300 hover:text-white"
               />
             </p>
+            <nav aria-label={locale === "ar" ? "حسابات RX Clinic على مواقع التواصل" : "RX Clinic social media"} className="mt-6">
+              <p className="text-sm font-semibold text-white">
+                {locale === "ar" ? "تابعنا على مواقع التواصل" : "Follow us on social media"}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <a
+                  href="https://www.facebook.com/RXapp"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 px-3.5 py-2 text-sm text-slate-300 transition hover:border-white/40 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="size-4 shrink-0">
+                    <path d="M14 21v-8h2.7l.4-3.1H14v-2c0-.9.3-1.5 1.6-1.5h1.7V3.6a22 22 0 0 0-2.5-.1c-2.5 0-4.2 1.5-4.2 4.3v2.1H8V13h2.6v8H14Z" />
+                  </svg>
+                  {locale === "ar" ? "فيسبوك" : "Facebook"}
+                </a>
+                <a
+                  href="https://www.instagram.com/faya.rx/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 px-3.5 py-2 text-sm text-slate-300 transition hover:border-white/40 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4 shrink-0">
+                    <rect x="3" y="3" width="18" height="18" rx="5" />
+                    <circle cx="12" cy="12" r="4" />
+                    <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                  </svg>
+                  {locale === "ar" ? "إنستغرام" : "Instagram"}
+                </a>
+              </div>
+            </nav>
           </div>
           <div>
             <p className="text-sm font-semibold text-white">
