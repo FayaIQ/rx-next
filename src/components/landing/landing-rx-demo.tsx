@@ -209,7 +209,7 @@ export function LandingRxDemo() {
                 )}
                 <div className="flex flex-wrap justify-center gap-3 text-xs font-semibold">
                   <Link href="/auth/signup" className="text-[#0B5F5A] underline">{locale === "en" ? "Start free trial" : "ابدأ التجربة المجانية"}</Link>
-                  <a href="https://wa.me/9647847076026" target="_blank" rel="noopener noreferrer" className="text-[#0B5F5A] underline">{locale === "en" ? "Free walkthrough" : "شرح مجاني"}</a>
+                  <a href="https://wa.me/9647741111766" target="_blank" rel="noopener noreferrer" className="text-[#0B5F5A] underline">{locale === "en" ? "Free walkthrough" : "شرح مجاني"}</a>
                 </div>
               </div>
             </div>
