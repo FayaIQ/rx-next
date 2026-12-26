@@ -5,7 +5,7 @@ import { getSeoPageLink, type SeoPageConfig } from "@/lib/seo-pages";
 import { TrackedLink } from "@/components/seo/tracked-link";
 
 const SITE_URL = "https://rx.faya.dev";
-const WHATSAPP_URL = "https://wa.me/9647847076026?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D8%A3%D8%B1%D9%8A%D8%AF%20%D8%B4%D8%B1%D8%AD%D8%A7%D9%8B%20%D9%85%D8%AC%D8%A7%D9%86%D9%8A%D8%A7%D9%8B%20%D8%B9%D9%86%20%D9%86%D8%B8%D8%A7%D9%85%20RX%20Clinic";
+const WHATSAPP_URL = "https://wa.me/9647741111766?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D8%A3%D8%B1%D9%8A%D8%AF%20%D8%B4%D8%B1%D8%AD%D8%A7%D9%8B%20%D9%85%D8%AC%D8%A7%D9%86%D9%8A%D8%A7%D9%8B%20%D8%B9%D9%86%20%D9%86%D8%B8%D8%A7%D9%85%20RX%20Clinic";
 
 export function jsonLdFor(page: SeoPageConfig) {
   const parts = page.path.split("/").filter(Boolean);
