@@ -33,6 +33,6 @@ export function trackWhatsAppClick(placement: string) {
 
   window.gtag("event", "whatsapp_click", {
     placement,
-    contact_number: "+9647847076026",
+    contact_number: "+9647741111766",
   });
 }
