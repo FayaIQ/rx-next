@@ -8,7 +8,7 @@ import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { useLocale } from "@/i18n/locale-provider";
 import { trackWhatsAppClick } from "@/lib/google-ads";
 
-const SALES_WHATSAPP = "+9647847076026";
+const SALES_WHATSAPP = "+9647741111766";
 
 function useSalesWhatsapp() {
   const { locale } = useLocale();
