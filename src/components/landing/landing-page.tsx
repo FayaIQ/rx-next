@@ -219,7 +219,7 @@ const ROLES = [
   },
 ] as const;
 
-const SALES_WHATSAPP = "+9647847076026";
+const SALES_WHATSAPP = "+9647741111766";
 
 const OFFER_PROOFS = [
   { key: "Price", icon: Wallet },
