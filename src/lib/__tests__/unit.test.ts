@@ -790,3 +790,39 @@ it("counts sessions from both procedures on the same tooth", () => {
   assert.equal(markers[0].totalSessions, 5);
   assert.equal(markers[0].completedSessions, 1);
 });
+
+import { buildTrialSigninReport, trialSigninCsv, type TrialSigninDoctor } from "../trial-signin-report";
+
+describe("trial sign-in report", () => {
+  it("includes a verified first sign-in during a trial, not mere registration", () => {
+    const date = (day: number) => new Date(Date.UTC(2026, 11, day));
+    const doctor = (phoneNumber: string, firstSigninAt: Date | null, overrides: Partial<TrialSigninDoctor> = {}): TrialSigninDoctor => ({
+      name: "Doctor", phoneNumber, activeSessionId: null,
+      clinicAcquisition: { accountMode: "real", firstSigninAt },
+      subscriptions: [{ startsAt: date(1), endsAt: date(15), status: "active", updatedAt: date(1) }],
+      ...overrides,
+    });
+    const report = buildTrialSigninReport([
+      doctor("07711111111", date(2)),
+      doctor("+9647711111111", date(3)), // same canonical number
+      doctor("07722222222", null),
+      doctor("07733333333", date(15)), // end is exclusive
+      doctor("07744444444", date(0)),
+      doctor("07755555555", date(2), { subscriptions: [{ startsAt: date(1), endsAt: date(15), status: "superseded", updatedAt: date(5) }] }),
+      doctor("07766666666", date(7), { subscriptions: [{ startsAt: date(1), endsAt: date(15), status: "cancelled", updatedAt: date(5) }] }),
+      doctor("07700000000", date(2)),
+      doctor("+9647000000000", date(2)),
+      doctor("07788888888", date(2), { clinicAcquisition: { accountMode: "test", firstSigninAt: date(2) } }),
+      doctor("07799999999", null, { clinicAcquisition: null }),
+      doctor("invalid", date(2)),
+    ], date(30));
+    assert.deepEqual(report.contacts.map(c => c.phone), ["+9647711111111", "+9647755555555"]);
+    assert.deepEqual(report.summary, { trialDoctors: 12, confirmed: 2, unrecorded: 2, outsideTrial: 3, excludedTest: 3, invalidPhone: 1, duplicatePhone: 1 });
+    assert.equal(report.contacts[1].trialEndsAt, date(5).toISOString());
+  });
+  it("exports only name and phone and neutralizes spreadsheet formulas", () => {
+    const csv = trialSigninCsv([{ name: '=HYPERLINK("x")', phone: "+9647711111111", firstSigninAt: "private", trialStartsAt: "private", trialEndsAt: "private" }]);
+    assert.ok(csv.includes('"\'=HYPERLINK(""x"")","9647711111111"'));
+    assert.ok(!csv.includes("private"));
+  });
+});
