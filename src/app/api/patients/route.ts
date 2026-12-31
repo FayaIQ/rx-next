@@ -9,7 +9,7 @@ import {
   parseBirthdateInput,
 } from "@/lib/patient-utils";
 import { findPatientWithSamePhone } from "@/lib/patient-phone";
-import { serializePatient, serializePatientLight, fetchVisitStatsMap } from "@/lib/patient-serializer";
+import { serializePatientLight, fetchVisitStatsMap } from "@/lib/patient-serializer";
 import { upsertPatientFieldValues } from "@/lib/patient-field-value-service";
 import { toDbId } from "@/lib/bigint";
 import {
@@ -97,12 +97,10 @@ export async function GET(request: Request) {
   const [visitStatsMap, debtMap] = await Promise.all([fetchVisitStatsMap(patients.map((p) => p.id)), loadPatientDebtMap(toDbId(ctx.doctorId), patients.map(p => p.id))]);
 
   return apiOk({
-    patients: await Promise.all(
-      patients.map(async (patient) => ({
-        ...await serializePatient(patient, visitStatsMap.get(patient.id.toString())),
-        sessionAccount: debtMap.get(Number(patient.id)) ?? [],
-      }))
-    ),
+    patients: patients.map((patient) => ({
+      ...serializePatientLight(patient, patient.fieldValues, visitStatsMap.get(patient.id.toString())),
+      sessionAccount: debtMap.get(Number(patient.id)) ?? [],
+    })),
     pagination: buildPaginationMeta(page, pageSize, total),
   });
 }

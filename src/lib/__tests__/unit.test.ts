@@ -48,11 +48,14 @@ import {
 import { prescriptionSchema } from "../validations/rx";
 import { composeInternationalPhone } from "../phone-countries";
 import {
+  buildVisitStatsMap,
   getPhoneLookupVariants,
   normalizePhoneForAuth,
 } from "../patient-utils";
 import { buildDashboardVisitActivity } from "../dashboard-visit-activity";
 import { seoPages } from "../seo-pages";
+import { apiOk } from "../api/response";
+import { serializeForJson } from "../bigint";
 import { readApiResponse } from "../api/read-response";
 import { manualVisitCreateSchema } from "../validations/visit";
 import { readMedicinePage } from "../data/medicine-page";
@@ -131,6 +134,37 @@ const originalCflowKey = process.env.CFLOW_OTP_KEY;
 const originalCflowUrl = process.env.CFLOW_OTP_URL;
 const originalCflowMessagesKey = process.env.CFLOW_MESSAGES_KEY;
 const originalCflowMessagesUrl = process.env.CFLOW_MESSAGES_URL;
+
+describe("clinic sync", () => {
+  it("counts repeated explicit visits and only additional prescription days", () => {
+    const first = new Date(2026, 5, 1);
+    const second = new Date(2026, 5, 2);
+    const result = buildVisitStatsMap([
+      { patientId: 1n, prescriptionDate: second },
+      { patientId: 1n, prescriptionDate: first },
+      { patientId: 1n, prescriptionDate: second },
+      { patientId: 2n, prescriptionDate: first },
+      { patientId: 3n, prescriptionDate: null },
+    ], [
+      { patientId: 1n, visitDate: first },
+      { patientId: 1n, visitDate: first },
+      { patientId: 4n, visitDate: second },
+    ]);
+    assert.deepEqual(result.get("1"), { visitCount: 3, lastVisit: second.toISOString() });
+    assert.equal(result.get("2")?.visitCount, 1);
+    assert.equal(result.has("3"), false);
+    assert.equal(result.get("4")?.visitCount, 1);
+  });
+
+  it("preserves API JSON and status without cloning the payload", async () => {
+    const payload = { id: 21n, at: new Date(0), text: "اختبار", items: [null, undefined, 1.5],
+      decimal: { toFixed: () => "1.25", toString: () => "1.25" } };
+    const response = apiOk(payload, 201);
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get("content-type"), "application/json");
+    assert.equal(await response.text(), JSON.stringify(serializeForJson(payload)));
+  });
+});
 
 describe("API response parsing", () => {
   it("returns JSON payloads", async () => {

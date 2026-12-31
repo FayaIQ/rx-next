@@ -15,6 +15,7 @@ const withSerwist = withSerwistInit({
 
 const nextConfig: NextConfig = {
   env: { RX_RELEASE_ID: buildReleaseId() },
+  cacheMaxMemorySize: 16 * 1024 * 1024,
   serverExternalPackages: ["@prisma/client", "bcryptjs"],
   transpilePackages: ["three", "@react-three/fiber", "@react-three/drei"],
   images: {
