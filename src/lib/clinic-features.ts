@@ -193,6 +193,7 @@ const memoryCache = new Map<
 >();
 
 const MEMORY_TTL_MS = 15_000;
+const MAX_CACHED_CLINICS = 1024;
 
 function isMissingFeatureTableError(error: unknown): boolean {
   return (
@@ -278,10 +279,14 @@ export async function getClinicFeatureMap(
   }
 
   const map = await loadFeatureMapFromDb(doctorId);
-  memoryCache.set(doctorId, {
-    map,
-    expiresAt: Date.now() + MEMORY_TTL_MS,
-  });
+  // Reinsert refreshed clinics at the end to keep expiration order.
+  const now = Date.now();
+  memoryCache.delete(doctorId);
+  for (const [id, entry] of memoryCache) {
+    if (entry.expiresAt > now && memoryCache.size < MAX_CACHED_CLINICS) break;
+    memoryCache.delete(id);
+  }
+  memoryCache.set(doctorId, { map, expiresAt: now + MEMORY_TTL_MS });
   return map;
 }
 

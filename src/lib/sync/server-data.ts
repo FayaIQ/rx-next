@@ -1,7 +1,7 @@
 import { loadPatientDebtMap } from "@/lib/finance/session-billing-service";
 import { prisma } from "@/lib/prisma";
 import { toDbId } from "@/lib/bigint";
-import { serializePatient, fetchVisitStatsMap } from "@/lib/patient-serializer";
+import { serializePatientLight, fetchVisitStatsMap } from "@/lib/patient-serializer";
 import { serializePrescription, emptyMed } from "@/lib/prescription-service";
 import { listMedicinePresets } from "@/lib/medicine-preset-service";
 import { fromDbId } from "@/lib/bigint";
@@ -29,9 +29,10 @@ export async function fetchSecretaryHydration(doctorId: number) {
   const [visitStatsMap, debtMap] = await Promise.all([fetchVisitStatsMap(patients.map(p => p.id)), loadPatientDebtMap(doctorDbId, patients.map(p => p.id))]);
 
   return {
-    patients: await Promise.all(
-      patients.map(async patient => ({ ...await serializePatient(patient, visitStatsMap.get(patient.id.toString())), sessionAccount: debtMap.get(Number(patient.id)) ?? [] }))
-    ),
+    patients: patients.map(patient => ({
+      ...serializePatientLight(patient, patient.fieldValues, visitStatsMap.get(patient.id.toString())),
+      sessionAccount: debtMap.get(Number(patient.id)) ?? [],
+    })),
     appointments: appointments.map((a) => ({
       id: fromDbId(a.id),
       doctorId: fromDbId(a.doctorId),
@@ -83,9 +84,10 @@ export async function fetchSecretaryChanges(doctorId: number, since: Date) {
   const [visitStatsMap, debtMap] = await Promise.all([fetchVisitStatsMap(patients.map(p => p.id)), loadPatientDebtMap(doctorDbId, patients.map(p => p.id))]);
 
   return {
-    patients: await Promise.all(
-      patients.map(async patient => ({ ...await serializePatient(patient, visitStatsMap.get(patient.id.toString())), sessionAccount: debtMap.get(Number(patient.id)) ?? [] }))
-    ),
+    patients: patients.map(patient => ({
+      ...serializePatientLight(patient, patient.fieldValues, visitStatsMap.get(patient.id.toString())),
+      sessionAccount: debtMap.get(Number(patient.id)) ?? [],
+    })),
     appointments: appointments.map((a) => ({
       id: fromDbId(a.id),
       doctorId: fromDbId(a.doctorId),
@@ -159,9 +161,10 @@ export async function fetchDoctorHydration(doctorId: number) {
   const [visitStatsMap, debtMap] = await Promise.all([fetchVisitStatsMap(patients.map(p => p.id)), loadPatientDebtMap(doctorDbId, patients.map(p => p.id))]);
 
   return {
-    patients: await Promise.all(
-      patients.map(async patient => ({ ...await serializePatient(patient, visitStatsMap.get(patient.id.toString())), sessionAccount: debtMap.get(Number(patient.id)) ?? [] }))
-    ),
+    patients: patients.map(patient => ({
+      ...serializePatientLight(patient, patient.fieldValues, visitStatsMap.get(patient.id.toString())),
+      sessionAccount: debtMap.get(Number(patient.id)) ?? [],
+    })),
     medicines: medicines.map((m) => ({
       id: fromDbId(m.id),
       doctorId: fromDbId(m.doctorId),
@@ -266,9 +269,10 @@ export async function fetchDoctorChanges(doctorId: number, since: Date) {
   const [visitStatsMap, debtMap] = await Promise.all([fetchVisitStatsMap(patients.map(p => p.id)), loadPatientDebtMap(doctorDbId, patients.map(p => p.id))]);
 
   return {
-    patients: await Promise.all(
-      patients.map(async patient => ({ ...await serializePatient(patient, visitStatsMap.get(patient.id.toString())), sessionAccount: debtMap.get(Number(patient.id)) ?? [] }))
-    ),
+    patients: patients.map(patient => ({
+      ...serializePatientLight(patient, patient.fieldValues, visitStatsMap.get(patient.id.toString())),
+      sessionAccount: debtMap.get(Number(patient.id)) ?? [],
+    })),
     medicines: medicines.map((m) => ({
       id: fromDbId(m.id),
       doctorId: fromDbId(m.doctorId),

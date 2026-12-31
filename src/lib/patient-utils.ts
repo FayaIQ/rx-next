@@ -158,6 +158,32 @@ export function prescriptionDayKey(date: Date | string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** Each explicit visit counts. Prescriptions only add days without a visit. */
+export function buildVisitStatsMap(
+  prescriptions: Array<{ patientId: bigint; prescriptionDate: Date | null }>,
+  visits: Array<{ patientId: bigint; visitDate: Date }> = []
+) {
+  const stats = new Map<string, { visitCount: number; lastVisit: string }>();
+  const days = new Map<string, Set<string>>();
+  function record(id: bigint, date: Date, explicit: boolean) {
+    const key = id.toString();
+    const day = prescriptionDayKey(date);
+    const iso = date.toISOString();
+    const entry = stats.get(key) ?? { visitCount: 0, lastVisit: iso };
+    const seen = days.get(key) ?? new Set<string>();
+    if (explicit || !seen.has(day)) entry.visitCount++;
+    if (iso > entry.lastVisit) entry.lastVisit = iso;
+    seen.add(day);
+    days.set(key, seen);
+    stats.set(key, entry);
+  }
+  for (const row of visits) record(row.patientId, row.visitDate, true);
+  for (const row of prescriptions) {
+    if (row.prescriptionDate) record(row.patientId, row.prescriptionDate, false);
+  }
+  return stats;
+}
+
 /** A visit = at least one prescription on a distinct calendar day. */
 export function countVisitsFromDates(
   dates: Array<Date | string | null | undefined>
